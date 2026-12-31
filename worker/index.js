@@ -18,7 +18,9 @@ const answer = (body, status = 200) =>
 	})
 
 // What goes over TURN is paid for by whoever owns the key, so only our own page is to have it. Browsers say where a question comes from,
-// and a page cannot make them lie. A program can: LIMIT in wrangler.toml is against that.
+// and a page cannot make them lie. A program can. LIMIT in
+// wrangler.toml bounds how many passwords it gets, but not how much goes over each of them: whoever puts a key here looks at its usage in the
+// dashboard now and then, and deletes it there if somebody else has found it.
 function ours(request, url) {
 	const site = request.headers.get("sec-fetch-site")
 	if (site) return site === "same-origin"

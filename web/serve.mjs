@@ -8,6 +8,10 @@ const port = Number(process.argv[2] ?? 8000);
 const root = resolve(process.argv[3] ?? fileURLToPath(new URL("../bin/web", import.meta.url)));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".svg": "image/svg+xml" };
 
+// The same headers as over there, above all the policy of what the page may do: else it is only found out in public that something is forbidden
+const rules = await readFile(join(root, "_headers"), "utf8").catch(() => "");
+const HEADERS = Object.fromEntries([...rules.matchAll(/^ {2}([\w-]+): (.*?)\r?$/gm)].map(([, name, value]) => [name.toLowerCase(), value]));
+
 createServer(async (ask, answer) => {
 	let path;
 	try {
@@ -20,7 +24,7 @@ createServer(async (ask, answer) => {
 	if (path.endsWith(sep) || path === root) path = join(path, "index.html");
 	try {
 		const bytes = await readFile(path);
-		answer.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream", "cache-control": "no-cache" }).end(bytes);
+		answer.writeHead(200, { "cache-control": "no-cache", ...HEADERS, "content-type": TYPES[extname(path)] ?? "application/octet-stream" }).end(bytes);
 	} catch {
 		answer.writeHead(404, { "content-type": "text/plain" }).end("not here\n");
 	}

@@ -14,6 +14,7 @@ Read this first. It is short because it is true for all of the code; the rest is
 
     ./build.sh web                        the site, into bin/web. node web/serve.mjs 8000 serves it
     node web/test/browser.mjs             plays it in a real Chrome. `shot SCENE` takes a picture, and tells how long the shader compiled
+    node web/test/browser.mjs state brawl what the scene says of itself there, as `state` does in a play. In the console: prowess.state()
     node web/test/brawl.mjs               two browsers find each other over the relays, and fight
 
 `bin/prowess help play` lists every word a play has. Several can take part in one play, each with a world of his own and a bad net between them. No browser, no waiting, the same every time:

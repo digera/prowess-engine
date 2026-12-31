@@ -18,7 +18,8 @@ opt=(-o:speed)
 [ -z "${DEBUG:-}" ] || opt=(-o:none -debug)
 if [ -d .tools/sdl/lib ]; then opt+=("-extra-linker-flags:-L$PWD/.tools/sdl/lib -Wl,-rpath,$PWD/.tools/sdl/lib"); fi
 # The table is how the browser calls back into the game. Memory: 64 MB to begin with, and it may grow to 1 GB
-web=(-target:js_wasm32 "-extra-linker-flags:--export-table --initial-memory=67108864 --max-memory=1073741824")
+# Everybody can read what is in there, so it names files, and not the folders of whoever built it
+web=(-target:js_wasm32 -source-code-locations:filename "-extra-linker-flags:--export-table --initial-memory=67108864 --max-memory=1073741824")
 mkdir -p bin
 build() { $odin build src/main "${flags[@]}" "${opt[@]}" -out:bin/prowess; }
 web() {

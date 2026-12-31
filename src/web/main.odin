@@ -4,6 +4,7 @@
 package main
 
 import "core:math"
+import "core:strings"
 import "base:runtime"
 import "vendor:wgpu"
 
@@ -120,6 +121,16 @@ probe :: proc "c" (size: i32) -> f32 {
 	context = ctx
 	for p in w.probes do if p.name == string(box[:size]) do return p.value
 	return math.nan_f32()
+}
+
+// What the scene has to say of itself, as `state` does in a play. How long it is; it lies in the box.
+@(export)
+state :: proc "c" () -> i32 {
+	context = ctx
+	if scene.tell == nil do return 0
+	b := strings.builder_make(context.temp_allocator)
+	scene.tell(w, &b)
+	return i32(copy(box[:], strings.to_string(b)))
 }
 
 // How it is going, for the tests in web/test and for whoever looks from the console.

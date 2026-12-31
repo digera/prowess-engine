@@ -50,7 +50,11 @@ async function card() {
 	return { device, stamps, name: description || which || [vendor, architecture].filter(Boolean).join(" ") || "WebGPU" };
 }
 
+// Who has nothing but a finger cannot swing a cudgel, and is told so before a megabyte is loaded and a card is warmed up for it.
+const handless = () => matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+
 async function start() {
+	if (handless() && (asked.get("scene") ?? "brawl") === "brawl") return sorry("This wants a mouse and keys", "The cudgel hangs on your mouse, and there is none here. Open the same address on a computer: a friend's invite works there just as well.");
 	const memory = new odin.WasmMemoryInterface();
 	const webgpu = new odin.WebGPUInterface(memory);
 	const entry = webgpu.BindGroupEntry;
@@ -268,6 +272,7 @@ async function start() {
 		return { ...Object.fromEntries(names.map((n, i) => [n, all[i]])), ...hurry, compiled: ready, card: opened.name, wide, high, memory: game.memory.buffer.byteLength, sound: sound.card?.state ?? "none", made: sound.made };
 	}
 	window.prowess = {
+		state: () => new TextDecoder().decode(new Uint8Array(game.memory.buffer, box, game.state()).slice()), // what `state` says in a play, of the scene's own
 		probe: (name) => game.probe(put(name)), // what a play would ask for: world.probe
 		told,
 		sound,

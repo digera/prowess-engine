@@ -1,6 +1,7 @@
 // Plays the site in a real Chrome and looks at what comes out. First .\build.ps1 web or ./build.sh web, then:
 //
 //   node web/test/browser.mjs                 every check there is
+//   node web/test/browser.mjs state brawl     what the scene says of itself after some seconds, as `state` does in a play. --seconds=3
 //   node web/test/browser.mjs shot bowl ...   pictures of these scenes in shots/, and how long one takes
 //
 //   --window        a window that one can see, and no headless Chrome
@@ -50,6 +51,10 @@ export async function browse({ nth = 0, size = [1600, 900], window = false, more
 	const server = spawn(process.execPath, [join(HERE, "../serve.mjs"), String(site)], { stdio: ["ignore", "ignore", "inherit"] });
 	const profile = await mkdtemp(join(process.env.PROWESS_TMP ?? tmpdir(), "prowess-chrome-"));
 	const chrome = spawn(exe, [`--remote-debugging-port=${tools}`, `--user-data-dir=${profile}`, `--window-size=${size}`, "--no-first-run", "--no-default-browser-check", "--mute-audio", "--force-device-scale-factor=1", ...(window ? [] : ["--headless=new"]), ...more, "about:blank"], { stdio: "ignore" });
+	// whatever becomes of the script, nothing of it stays behind
+	const kill = () => { chrome.kill(); server.kill(); };
+	process.once("exit", kill);
+	for (const how of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(how, () => process.exit(1));
 	const pages = [];
 	const all = {
 		at: `http://127.0.0.1:${site}/`,
@@ -333,7 +338,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	const chrome = await browse({ window: process.argv.includes("--window"), size });
 	let bad = 0;
 	try {
-		if (words[0] === "shot") await shots(chrome, words.length > 1 ? words.slice(1) : ["bowl", "ocean", "blank"]);
+		if (words[0] === "state") {
+			const page = await chrome.open(`?scene=${words[1] ?? "brawl"}&care=1`);
+			await page.ready();
+			await sleep(Number(option("seconds", 3)) * 1000);
+			console.log(await page.ask("window.prowess.state()"), await page.told());
+		} else if (words[0] === "shot") await shots(chrome, words.length > 1 ? words.slice(1) : ["bowl", "ocean", "blank"]);
 		else bad = await checks(chrome, size);
 	} finally {
 		await chrome.stop();

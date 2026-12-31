@@ -880,7 +880,7 @@ brawl_draw :: proc(w: ^world.World) {
 	b := &brawl
 	e := world.eye(w.view)
 	// who is who, and how it stands
-	line := f32(w.wire == nil ? 0.90 : 0.76) // the page has something to say in that corner
+	line := f32(w.wire == nil ? 0.90 : 0.68) // the page has something to say in that corner
 	for &k, i in b.kids do if k.on {
 		c := k.hue == 0 ? kid_light(KID_HUES[0].cap) : hue_light(k.hue)
 		bright := [4]f32{math.pow(c.r, 0.42), math.pow(c.g, 0.42), math.pow(c.b, 0.42), 1}
@@ -898,7 +898,6 @@ brawl_draw :: proc(w: ^world.World) {
 			world.say(w, c2, clamp(0.11 / deep, 0.020, 0.04), "%s", NAMES[k.hue], color = bright, mid = true)
 		}
 	}
-	if w.wire != nil && b.role == .Guest && (w.wire.note == NOTE_SILENT || w.wire.note == NOTE_OTHER) do world.say(w, {0, 0.60}, 0.045, "%s", w.wire.note, mid = true)
 	if since := f32(w.tick - b.quick_at) * world.DT; since < 1.5 do world.say(w, {0, -0.62}, 0.036, "mouse %d%%", int(b.quick * 100 + 0.5), color = {1, 1, 1, 0.9 * min((1.5 - since) * 3, 1)}, mid = true)
 	for &p in b.pops do if p.text != "" && p.age < 1.1 {
 		at, deep := world.seen(e, p.at)

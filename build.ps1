@@ -14,7 +14,8 @@ $flags = @("-collection:prowess=src/engine", "-vet", "-strict-style")
 # in @( ), or PowerShell hands on the letters of the one flag, each by itself
 $opt = @(if ($env:DEBUG) { "-o:none"; "-debug" } else { "-o:speed" })
 # The table is how the browser calls back into the game. Memory: 64 MB to begin with, and it may grow to 1 GB
-$web = @("-target:js_wasm32", "-extra-linker-flags:--export-table --initial-memory=67108864 --max-memory=1073741824")
+# Everybody can read what is in there, so it names files, and not the folders of whoever built it
+$web = @("-target:js_wasm32", "-source-code-locations:filename", "-extra-linker-flags:--export-table --initial-memory=67108864 --max-memory=1073741824")
 New-Item -ItemType Directory -Force bin | Out-Null
 # PowerShell makes 60,90 a list: hand it on as it was typed
 $pass = @($args | ForEach-Object { $_ -join "," })
