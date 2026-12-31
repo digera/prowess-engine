@@ -52,7 +52,7 @@ than water, silver is not, and the ship stays upright because there is iron in h
 
 ## A brawl with friends, in the browser
 
-![Kids with buoys on sticks, on an island](docs/brawl.jpg)
+![Before and after: a flick of the mouse, a buoy on a stick, and swirls in his eyes](docs/brawl.jpg)
 
 Kids on a small island knock each other into the sea. The cudgel hangs from the hand by a spring, and the mouse moves the hand: flip it, and the
 buoy swings. Only past the middle of the picture does the mouse turn the view.
