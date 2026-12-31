@@ -264,6 +264,7 @@ do_line :: proc(p: ^Player, r: ^Report, words: []string) -> (why: string) {
 		p.input.zoom = numbers.x
 		tick(p)
 	case "look":
+		if p.look.call != nil && p.scene.draw != nil do p.scene.draw(w) // what the player has before him, words and all
 		if p.look.call != nil do p.look.call(p.look.data, w, strings.join(words[1:], " ", context.temp_allocator))
 	case "state":
 		if len(p.net.all) > 0 do fmt.sbprintf(&r.said, "%s: ", p.net.all[p.net.on].name)

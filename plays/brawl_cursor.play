@@ -9,7 +9,11 @@ expect yaw = 0
 expect cursor_x > 0.19
 expect swing > 0.7
 look a little to the right
-drag 1.0 0 over 0.5s
+# all the way to the rim that one sees nothing turns: the fog of the cursor is 0.065 wide, and touches it at 0.385
+drag 0.18 0 over 0.3s
+expect yaw = 0
+look at the rim
+drag 0.9 0 over 0.5s
 expect cursor_x < 0.451
 expect cursor_x > 0.40
 expect yaw < -0.4

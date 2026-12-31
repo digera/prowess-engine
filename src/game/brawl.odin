@@ -31,7 +31,8 @@ brawl_scene := world.Scene {
 
 // The cursor
 RIM :: f32(0.45) // how far from the middle the hand goes, in halves of the picture's height. Past that it is the view that turns
-RIM_SOFT :: f32(0.30) // and from here on a little of both
+RIM_SOFT :: f32(0.385) // and from here on more and more of it
+FOG :: RIM - RIM_SOFT // the cursor on the screen is so big: when it touches the rim that one sees, the view begins to turn, and not before
 FLICK :: [2]f32{4, 9} // halves of the height a second: from where on a move of the mouse is more and more a blow, and turns the view no more
 FLICK_LONG :: [2]f32{0.14, 0.28} // s: but who pushes on for so long wants to turn round after all
 OWED_MOST :: f32(1.5) // halves of the height
@@ -910,15 +911,10 @@ brawl_draw :: proc(w: ^world.World) {
 		world.say(w, at + {0, 0.10 * p.age}, p.size * grow, "%s", p.text, color = c, mid = true)
 	}
 	if b.me < 0 do return
-	// the hand's cursor, and how far it goes: the nearer it is to the rim, the better one sees that
-	near := math.smoothstep(RIM * 0.5, RIM, s.length2(b.cursor))
-	for i in 0 ..< 36 {
-		a := f32(i) * math.TAU / 36
-		p := world.Vec2{math.cos(a), math.sin(a)} * RIM
-		d := s.length2(p - b.cursor)
-		world.say(w, p - {0, 0.012}, 0.026, "·", color = {1, 1, 1, 0.10 + 0.55 * near * math.exp(-d * d * 14)}, mid = true)
-	}
-	world.say(w, b.cursor - {0, 0.013}, 0.030, "•", color = {1, 1, 1, 0.85}, mid = true)
+	// Where the hand may go without turning the view, and where it is. The rim lights up when it is pushed
+	near := math.smoothstep(RIM_SOFT - 0.03, RIM_SOFT + 0.03, s.length2(b.cursor))
+	world.circle(w, {}, RIM, 0.0055 + 0.0025 * near, {1, 1, 1, 0.72 + 0.23 * near})
+	world.circle(w, b.cursor, FOG, color = {1, 1, 1, 0.55 + 0.15 * near})
 	if b.kids[b.me].mode == .Wet do world.say(w, {0, -0.30}, 0.045, "back in a moment", color = {1, 1, 1, 0.8}, mid = true)
 	if fade := 1 - clamp(b.played - 12, 0, 1); fade > 0 {
 		world.say(w, {0, -0.80}, 0.036, "flip the mouse to swing     hold the button to reach out", color = {1, 1, 1, 0.9 * fade}, mid = true)

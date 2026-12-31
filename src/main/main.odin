@@ -193,7 +193,7 @@ Sheet :: struct {
 look_of :: proc(s: ^Sheet) -> play.Look {
 	return {data = s, call = proc(data: rawptr, w: ^world.World, words: string) {
 		s := (^Sheet)(data)
-		world.say(w, {-1.70, 0.90}, 0.065, "%s", words == "" ? fmt.tprintf("%.1f s", f32(w.tick) * world.DT) : fmt.tprintf("%.1f s  %s", f32(w.tick) * world.DT, words))
+		world.say(w, {-1.70, -0.85}, 0.065, "%s", words == "" ? fmt.tprintf("%.1f s", f32(w.tick) * world.DT) : fmt.tprintf("%.1f s  %s", f32(w.tick) * world.DT, words))
 		size := s.o.sized ? s.o.size : [2]u32{640, 360}
 		if one, ok := render.shoot(&ren, w, size, {scale = 1, samples = s.o.samples, bounces = 4}); ok do append(&s.shots, one)
 	}}

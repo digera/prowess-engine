@@ -76,7 +76,9 @@ Letter :: struct {
 	scale: f32,
 	color: Vec4,
 	half:  f32,
-	_:     [3]f32,
+	round: f32, // points: the radius, if it is a circle and no letter
+	line:  f32, // points, and 0 is fog
+	_:     f32,
 }
 
 Target :: struct {
@@ -361,6 +363,13 @@ set_words :: proc(r: ^Renderer, w: ^world.World, full: [2]u32) {
 	clear(&r.letters)
 	half := Vec2{f32(full.x), f32(full.y)} / 2
 	for word in w.words {
+		if word.round > 0 {
+			mid, far := Vec2{half.x + word.at.x * half.y, half.y - word.at.y * half.y}, word.round * half.y
+			line := word.line > 0 ? max(word.line * half.y, 1.2) : 0
+			reach := far + line * 2 + 3
+			if len(r.letters) < LETTERS_MOST do append(&r.letters, Letter{box = {mid.x - reach, mid.y - reach, mid.x + reach, mid.y + reach}, color = word.color, round = far, line = line})
+			continue
+		}
 		k := word.size * half.y / 100 // points to a unit of the pen
 		wide: f32
 		last: rune
