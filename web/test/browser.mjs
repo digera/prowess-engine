@@ -57,7 +57,7 @@ export async function browse({ nth = 0, size = [1600, 900], window = false, more
 	for (const how of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(how, () => process.exit(1));
 	const pages = [];
 	const all = {
-		at: `http://127.0.0.1:${site}/`,
+		at: option("live", `http://127.0.0.1:${site}/`), // --live=https://...: the site as it is in public
 		async stop() {
 			for (const p of pages) p.leave();
 			chrome.kill();
