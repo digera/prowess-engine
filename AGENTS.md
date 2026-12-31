@@ -29,7 +29,7 @@ hands you a `.prowess` file, it is their session: `bin/prowess replay FILE --at=
    that is a hitch. More things of a shape that is known cost nothing.
 6. **What moves is made of convex parts**, joined. Box3D cannot throw about what is hollow. `cut`, `bowl` and other hollow shapes stand still.
 7. **Say what a number is.** Metres, seconds, kilograms, radians; y is up. A constant has its unit in a comment.
-8. Comments say why, not what. No names of models or tools in code or commits.
+8. Comments say why, not what. No names of AI models or tools in code.
 
 ## Where things are
 
