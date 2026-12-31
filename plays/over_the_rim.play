@@ -4,8 +4,8 @@ seed 7
 wait 8s
 aim near ball over 0.3s
 hold grab
-drag 0 0.6 over 0.5s
-drag 1.0 0 over 0.25s
+drag 0 1.0 over 0.8s
+drag 1.4 0.1 over 0.6s
 let grab
 wait 1.2s
 expect inside < 120

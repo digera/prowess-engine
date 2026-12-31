@@ -63,4 +63,6 @@ to that line. Engine changes go in a pull request without game changes.
 - `melt` flows in the picture, but what moves collides as the parts it is melted from. `agree` tells how much that is.
 - More than one line of sight to a point is what makes edges smooth, and what costs. The window finds out by itself what the card can do; F3
   shows it.
-- Two runs are the same bit for bit on one machine. Whether they are between different systems is not promised.
+- Two runs are the same bit for bit on one machine, but not on another kind of processor: a pile of balls lies differently on a Mac. So a play
+  may not depend on how a pile happens to lie. `bin/prowess play FILE --seeds=24` tells.
+- That goes for sessions as well: `replay` says when it did not come out as it was played.

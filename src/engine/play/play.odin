@@ -65,15 +65,15 @@ Player :: struct {
 	wide:  f32,
 }
 
-// Plays a text. scenes: where to find them by name.
-run :: proc(name, text: string, find: proc(name: string) -> ^world.Scene, look: Look = {}) -> (r: Report) {
+// Plays a text. find: where the scenes are, by name. chance: a seed that goes before the one in the text, if it is not 0.
+run :: proc(name, text: string, find: proc(name: string) -> ^world.Scene, look: Look = {}, chance: u64 = 0) -> (r: Report) {
 	r.name = name
 	start := time.tick_now()
 	w := new(world.World)
 	defer free(w)
 	p := Player{w = w, look = look, wide = 16.0 / 9.0}
 	lines := strings.split_lines(text, context.temp_allocator)
-	seed := u64(1)
+	seed := max(chance, 1)
 	begun := false
 	defer if begun do world.end(w)
 	for line, i in lines {
@@ -86,7 +86,8 @@ run :: proc(name, text: string, find: proc(name: string) -> ^world.Scene, look: 
 			if p.scene == nil do r.why = "there is no such scene"
 		} else if words[0] == "seed" && !begun {
 			n, ok := strconv.parse_u64(len(words) == 2 ? words[1] : "")
-			if ok do seed = n
+			if ok && chance == 0 do seed = n
+			else if ok do continue
 			else do r.why = "seed wants a number"
 		} else {
 			if !begun {

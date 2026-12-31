@@ -10,7 +10,8 @@ Set-Location $PSScriptRoot
 $odin = ".tools\odin\odin.exe"
 if (-not (Test-Path $odin)) { throw "run .\setup.ps1 first" }
 $flags = @("-collection:prowess=src/engine", "-vet", "-strict-style")
-$opt = if ($env:DEBUG) { @("-o:none", "-debug") } else { @("-o:speed") }
+# in @( ), or PowerShell hands on the letters of the one flag, each by itself
+$opt = @(if ($env:DEBUG) { "-o:none"; "-debug" } else { "-o:speed" })
 New-Item -ItemType Directory -Force bin | Out-Null
 Copy-Item .tools\odin\vendor\sdl3\SDL3.dll bin -Force
 # PowerShell makes 60,90 a list: hand it on as it was typed

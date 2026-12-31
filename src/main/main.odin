@@ -29,6 +29,7 @@ prowess bench               how long a picture takes
   --pics                    qa and play: a sheet of pictures for each play
   --view=YAW,PITCH,FAR      shot and replay: look from there, in degrees and metres
   --samples=N               lines of sight to a point: 1 is quick, 4 is smooth
+  --seeds=N                 play: N times, each with another chance. A play that holds only once in a while is no test
   --no-gpu                  qa, play and agree: do not look for one
   --wav=FILE                play: what it sounds like
   --seconds=N               play in the window for so long, say how it ran, quit
@@ -49,6 +50,7 @@ Options :: struct {
 	samples: int,
 	wav:     string,
 	seconds: f32,
+	seeds:   int,
 }
 
 gpu: render.Gpu
@@ -110,6 +112,7 @@ parse :: proc() -> (o: Options) {
 			good = k && len(v) == 3
 			if good do o.view = [3]f32{v[0], v[1], v[2]}
 		case "--out": o.out = val
+		case "--seeds": o.seeds, good = strconv.parse_int(val)
 		case "--samples": o.samples, good = strconv.parse_int(val)
 		case "--seconds": o.seconds, good = strconv.parse_f32(val)
 		case "--wav": o.wav = val
@@ -213,6 +216,17 @@ one_play :: proc(o: ^Options) -> bool {
 	look: play.Look
 	if o.pics && start_gpu(o) do look = look_of(&sheet)
 	name := path == "-" ? "stdin" : filepath.stem(path)
+	if o.seeds > 1 {
+		bad := 0
+		for n in 1 ..= o.seeds {
+			r := play.run(fmt.tprintf("seed %d", n), string(data), game.find, chance = u64(n))
+			if r.ok do continue
+			bad += 1
+			tell(&r)
+		}
+		fmt.printfln("%s  play  %s: %d of %d seeds held", bad == 0 ? "ok  " : "FAIL", name, o.seeds - bad, o.seeds)
+		return bad == 0
+	}
 	if o.wav != "" do play.listen = new(play.Listen)
 	r := play.run(name, string(data), game.find, look)
 	fmt.print(strings.to_string(r.said))
