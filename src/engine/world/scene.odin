@@ -1,6 +1,7 @@
 package world
 
 import "core:fmt"
+import "core:strings"
 
 // A game, or a piece of one. The list of them is in game/game.odin.
 Scene :: struct {
@@ -10,6 +11,10 @@ Scene :: struct {
 	tick:  proc(w: ^World), // 120 times a second, before Box3D moves things
 	pose:  proc(w: ^World), // after Box3D has moved things, in the same tick: puts ghosts where they belong now, with `place`. A body's limbs
 	draw:  proc(w: ^World), // once a picture: only words, and nothing that changes the world
+	// For whoever tests it without looking, and that is most of the time an agent. Leave them out as long as there is nothing to say
+	tell:  proc(w: ^World, b: ^strings.Builder), // its own lines for `state` in a play: what one has to know and cannot see from where things are
+	ask:   proc(w: ^World, what: string) -> (v: f32, ok: bool), // its own words for `expect`, where a probe for each would be too many: "bongo.sore"
+	own:   proc(n: int) -> []u8, // the n-th of the package variables that belong to one world, nil after the last: so that a play can have several worlds
 	grabs: bool, // it wants the mouse for itself: the cursor is not shown, and goes on where the picture ends. How far it went in a tick is `slide`
 }
 
