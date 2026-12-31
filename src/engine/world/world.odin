@@ -6,7 +6,6 @@ import "base:runtime"
 import "core:fmt"
 import "core:hash"
 import "core:mem"
-import "core:os"
 import b3 "vendor:box3d"
 
 import "prowess:sea"
@@ -45,6 +44,8 @@ Thing :: struct {
 	drag:         f32,
 	wet:          f32, // how much of it is under water, 0..1
 	user:         [4]f32, // the game's own
+	look:         [4]f32, // the game's own as well, and handed to the WGSL of its materials: a face that blinks. See shape.Material.code
+	unseen:       bool, // is hit and weighs, but is not in the picture. Can be changed at any time
 }
 
 Put :: struct {
@@ -59,6 +60,8 @@ Put :: struct {
 	speed:  Vec3,
 	spin:   Vec3,
 	drag:   f32, // in water, along the way it goes: 0 is 1, that of a lump. A hull slips through with less
+	unseen: bool, // the other way round from a ghost: the one body of somebody who is drawn as many ghosts, put where his limbs are by Scene.pose
+	group:  i32, // things of one group, less than 0, go through each other: somebody and what he holds. 0 is none
 }
 
 // Two things have met.
@@ -95,10 +98,11 @@ World :: struct {
 	fills:   map[shape.Shape]^shape.Fill,
 	sky:     Sky,
 	lowest:  f32, // the hand goes no deeper
+	wire:    ^Wire, // to other machines, or nil: wire.odin
 }
 
 begin :: proc(w: ^World, seed: u64 = 1) {
-	w^ = {}
+	w^ = {wire = w.wire}
 	w.seed = seed
 	w.lowest = 0.02
 	b3.SetLengthUnitsPerMeter(LENGTH_UNIT)
@@ -131,7 +135,7 @@ end :: proc(w: ^World) {
 	delete(w.words)
 	for _, f in w.fills do free(f)
 	delete(w.fills)
-	w^ = {}
+	w^ = {wire = w.wire}
 }
 
 get :: proc(w: ^World, id: Id) -> ^Thing {
@@ -148,6 +152,7 @@ put :: proc(w: ^World, p: Put) -> Id {
 		size  = p.size == 0 ? 1 : p.size,
 		moves = p.moves,
 		ghost = p.ghost,
+		unseen = p.unseen,
 		tint  = p.tint == {} ? 1 : p.tint,
 		at    = p.at,
 		rot   = p.rot == 0 ? 1 : p.rot,
@@ -199,6 +204,7 @@ body :: proc(w: ^World, t: ^Thing, p: Put) {
 		sd.baseMaterial.friction, sd.baseMaterial.restitution, sd.baseMaterial.rollingResistance = m.friction, m.bounce, m.roll
 		sd.baseMaterial.userMaterialId = u64(max(piece.mat, 0))
 		sd.enableHitEvents = true
+		sd.filter.groupIndex = p.group
 		switch piece.kind {
 		case .Ball:
 			_ = b3.CreateSphereShape(t.body, sd, &{piece.a * t.size, piece.r * t.size})
@@ -274,6 +280,9 @@ move_to :: proc(t: ^Thing, at: Vec3, rot: Quat = 1, v: Vec3 = {}) {
 	b3.Body_SetAngularVelocity(t.body, {})
 	b3.Body_SetAwake(t.body, true)
 }
+
+// A ghost, where it is now, on its way from where it was a tick ago. For Scene.pose.
+place :: proc(t: ^Thing, at: Vec3, rot: Quat) {if t.ghost do t.at, t.rot = at, rot}
 
 // The first thing that a line meets. wide: how near is near enough, for a finger that is thicker than a line.
 Ray :: struct {
@@ -378,5 +387,5 @@ whose :: proc "contextless" (s: b3.ShapeId) -> Id {
 @(private)
 die :: proc(args: ..any) -> ! {
 	fmt.eprintln(..args)
-	os.exit(1)
+	runtime.exit(1)
 }

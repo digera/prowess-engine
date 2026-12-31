@@ -56,6 +56,7 @@ window :: proc(o: ^Options) {
 	}
 	defer sound.speaker_close(&speaker)
 
+	if s.grabs do _ = sdl.SetWindowRelativeMouseMode(win, true)
 	input: world.Input
 	tapped: bit_set[world.Act;u32] // pressed since the last tick, if only for a moment
 	owed: f32
@@ -75,8 +76,17 @@ window :: proc(o: ^Options) {
 		for sdl.PollEvent(&e) {
 			#partial switch e.type {
 			case .QUIT, .WINDOW_CLOSE_REQUESTED: running = false
-			case .WINDOW_FOCUS_LOST: input.held = {}
+			case .WINDOW_FOCUS_LOST:
+				input.held = {}
+				_ = sdl.SetWindowRelativeMouseMode(win, false)
 			case .MOUSE_MOTION:
+				if s.grabs {
+					if !sdl.GetWindowRelativeMouseMode(win) do break
+					ww, wh: c.int
+					_ = sdl.GetWindowSize(win, &ww, &wh)
+					input.cursor += {e.motion.xrel, -e.motion.yrel} / (f32(max(wh, 1)) / 2)
+					break
+				}
 				ww, wh: c.int
 				_ = sdl.GetWindowSize(win, &ww, &wh)
 				h := f32(max(wh, 1)) / 2
@@ -84,6 +94,10 @@ window :: proc(o: ^Options) {
 				if e.motion.state & {.RIGHT, .MIDDLE} != {} do input.turn += {-e.motion.xrel, e.motion.yrel} * LOOK
 			case .MOUSE_WHEEL: input.zoom += e.wheel.y
 			case .MOUSE_BUTTON_DOWN:
+				if s.grabs && !sdl.GetWindowRelativeMouseMode(win) {
+					_ = sdl.SetWindowRelativeMouseMode(win, true)
+					break
+				}
 				if e.button.button == sdl.BUTTON_LEFT {
 					input.held += {.Grab}
 					tapped += {.Grab}
@@ -97,7 +111,9 @@ window :: proc(o: ^Options) {
 					tapped += {a}
 				}
 				#partial switch e.key.scancode {
-				case .ESCAPE: running = false
+				case .ESCAPE:
+					if sdl.GetWindowRelativeMouseMode(win) do _ = sdl.SetWindowRelativeMouseMode(win, false) // first let go of the mouse, and then quit
+					else do running = false
 				case .F3: numbers = !numbers
 				case .F5:
 					kept.print = world.fingerprint(w)

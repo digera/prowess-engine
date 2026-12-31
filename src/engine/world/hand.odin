@@ -31,6 +31,8 @@ Act :: enum u32 {
 down :: proc(w: ^World, a: Act) -> bool {return a in w.input.held}
 pressed :: proc(w: ^World, a: Act) -> bool {return a in w.input.held && a not_in w.before.held}
 released :: proc(w: ^World, a: Act) -> bool {return a not_in w.input.held && a in w.before.held}
+// How far the cursor went in this tick.
+slide :: proc(w: ^World) -> Vec2 {return w.tick == 0 ? {} : w.input.cursor - w.before.cursor}
 
 // Where the picture is seen from. It is part of the world, since what a cursor is on depends on it.
 View :: struct {
@@ -85,6 +87,7 @@ Hand :: struct {
 	deep:  f32, // metres into the picture
 	at:    Vec3,
 	over:  Id, // what it would take hold of
+	off:   bool, // a scene that has other uses for the button
 }
 
 HAND_HZ :: f32(7) // how tightly it follows
@@ -104,6 +107,7 @@ hand_begin :: proc(w: ^World) {
 @(private)
 hand_step :: proc(w: ^World) {
 	h := &w.hand
+	if h.off do return
 	e := eye(w.view)
 	way := through(e, w.input.cursor)
 	t := get(w, h.holds)

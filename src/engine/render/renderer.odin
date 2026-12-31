@@ -1,6 +1,7 @@
 // The picture: a world goes in, light comes out. Nothing in here changes the world.
 package render
 
+import "core:fmt"
 import "core:math"
 import "core:slice"
 import "core:strings"
@@ -224,18 +225,29 @@ target_end :: proc(t: ^Target) {
 // so make shapes when a scene begins. To put more things of shapes that are there already costs nothing.
 renderer_shapes :: proc(r: ^Renderer, w: ^world.World) {
 	fresh := false
-	for &t in w.things do if t.on && !slice.contains(r.shapes[:], t.shape) {
+	for &t in w.things do if t.on && !t.unseen && !slice.contains(r.shapes[:], t.shape) {
 		append(&r.shapes, t.shape)
 		append(&r.bounds, shape.bounds(t.shape))
 		fresh = true
 	}
 	if !fresh && r.trace_pipe != nil do return
-	code := strings.concatenate({COMMON, SOLIDS, shape.wgsl(r.shapes[:], context.temp_allocator), SKY, WATER, TRACE}, context.temp_allocator)
+	code := strings.concatenate({COMMON, SOLIDS, shape.wgsl(r.shapes[:], context.temp_allocator), SKY, WATER, own_looks(context.temp_allocator), TRACE}, context.temp_allocator)
 	m := module(r, "trace", code)
 	defer wgpu.ShaderModuleRelease(m)
 	if r.trace_pipe != nil do wgpu.RenderPipelineRelease(r.trace_pipe)
 	r.trace_pipe = pipeline(r, r.trace_layout, m, "whole", "trace", HDR)
 	r.built += 1
+}
+
+// The looks that materials bring along themselves, as one function that picks among them.
+@(private)
+own_looks :: proc(allocator := context.allocator) -> string {
+	b := strings.builder_make(allocator)
+	for m, i in shape.materials do if m.code != "" do fmt.sbprintfln(&b, "fn own_%d(p: vec3f, n: vec3f, grain: f32, look: vec4f, m0: Material) -> Material {{\n  var m = m0;\n%s\n  return m;\n}}", i, m.code)
+	fmt.sbprintln(&b, "fn own(which: u32, p: vec3f, n: vec3f, grain: f32, look: vec4f, m: Material) -> Material {\n  switch which {")
+	for m, i in shape.materials do if m.code != "" do fmt.sbprintfln(&b, "    case %du: {{ return own_%d(p, n, grain, look, m); }}", i, i)
+	fmt.sbprintln(&b, "    default: { return m; }\n  }\n}")
+	return strings.to_string(b)
 }
 
 @(private)

@@ -8,7 +8,9 @@ Scene :: struct {
 	about: string, // one line, for --help
 	begin: proc(w: ^World), // puts everything into the world
 	tick:  proc(w: ^World), // 120 times a second, before Box3D moves things
+	pose:  proc(w: ^World), // after Box3D has moved things, in the same tick: puts ghosts where they belong now, with `place`. A body's limbs
 	draw:  proc(w: ^World), // once a picture: only words, and nothing that changes the world
+	grabs: bool, // it wants the mouse for itself: the cursor is not shown, and goes on where the picture ends. How far it went in a tick is `slide`
 }
 
 // Letters over the picture. Their place is that of a cursor: from the middle, in halves of the picture's height.
@@ -27,11 +29,14 @@ say :: proc(w: ^World, at: Vec2, size: f32, format: string, args: ..any, color: 
 scene_begin :: proc(w: ^World, s: ^Scene, seed: u64) {
 	begin(w, seed)
 	s.begin(w)
+	if s.pose != nil do s.pose(w)
+	for &t in w.things do t.was, t.rot_was = t.at, t.rot
 }
 
 scene_tick :: proc(w: ^World, s: ^Scene, input: Input) {
 	w.input = input
 	if s.tick != nil do s.tick(w)
 	step(w)
+	if s.pose != nil do s.pose(w)
 	w.before = w.input
 }

@@ -200,7 +200,14 @@ fn skin(i: u32, p: vec3f, far: f32) -> Skin {
       + e.yxy * shape_at(t.shape, q + e.yxy * h).x + e.xxx * shape_at(t.shape, q + e.xxx * h).x;
     n = turn(vec4f(-t.turn.xyz, t.turn.w), normalize(n));
   }
-  let m = materials[u32(max(what.y, 0.0))];
+  var m = materials[u32(max(what.y, 0.0))];
+  if (m.pattern == 5u) {
+    // A look of the game's own. p: the place, in the frame of the shape and before its size; n: the way out there, in the same frame; grain:
+    // how wide a point of the picture is there, for edges; look: Thing.look. Its lines change m: color, rough, metal, glow.
+    let own_n = turn(t.turn, n);
+    m = own(u32(max(what.y, 0.0)), q, own_n, far * 2.0 * length(f.up) / f.size.y / t.size, t.look, m);
+    return Skin(n, m.color * t.tint, m);
+  }
   var k = 0.0;
   let g = q * t.size / max(m.scale, 1e-4);
   switch m.pattern {

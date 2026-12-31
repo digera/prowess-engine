@@ -1,3 +1,4 @@
+#+build !js
 package shape
 
 import "core:math/rand"

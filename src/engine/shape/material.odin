@@ -12,6 +12,7 @@ Material :: struct {
 	metal:    f32, // 0 or 1
 	rough:    f32, // 0 a mirror, 1 chalk
 	glow:     f32, // light of its own
+	code:     string, // a look of its own instead of a pattern: lines of WGSL that change `m`, as they find it for the place p. See render/shaders/trace.wgsl, `own`
 	// the body
 	density:  f32, // kg/m3
 	bounce:   f32, // 0..1
@@ -28,6 +29,7 @@ Pattern :: enum u32 {
 	Checks,
 	Rings, // round its upright axis
 	Speckle,
+	Own, // what `code` says. Comes by itself where there is some
 }
 
 Material_Id :: distinct i32
@@ -38,6 +40,8 @@ materials: [dynamic]Material
 PLAIN, SILVER, GOLD, STONE, GLAZE, CHALK, RUBBER, WOOD, LAMP: Material_Id
 
 material :: proc(m: Material) -> Material_Id {
+	m := m
+	if m.code != "" do m.pattern = .Own
 	append(&materials, m)
 	return Material_Id(len(materials) - 1)
 }
