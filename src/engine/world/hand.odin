@@ -40,6 +40,7 @@ View :: struct {
 	yaw, pitch: f32,
 	far:        f32, // from there
 	fov:        f32, // up and down, radians
+	roll:       f32, // to the right, radians: for somebody who is knocked over
 }
 
 Eye :: struct {
@@ -53,8 +54,23 @@ eye :: proc "contextless" (v: View) -> (e: Eye) {
 	e.fwd = {-sy * cp, -sp, -cy * cp}
 	e.right = {cy, 0, -sy}
 	e.up = shape.cross(e.right, e.fwd)
+	if v.roll != 0 {
+		sr, cr := math.sincos(v.roll)
+		e.right, e.up = e.right * cr - e.up * sr, e.up * cr + e.right * sr
+	}
 	e.at = v.at - e.fwd * v.far
 	e.tan = math.tan(v.fov / 2)
+	return
+}
+
+// Where it is seen from between the last tick and this one. Things are drawn there, and an eye that walks has to be as smooth as they are.
+view_between :: proc "contextless" (w: ^World, share: f32) -> (v: View) {
+	v = w.view
+	v.at += (w.view_was.at - v.at) * (1 - share)
+	v.yaw += (w.view_was.yaw - v.yaw) * (1 - share)
+	v.pitch += (w.view_was.pitch - v.pitch) * (1 - share)
+	v.roll += (w.view_was.roll - v.roll) * (1 - share)
+	v.far += (w.view_was.far - v.far) * (1 - share)
 	return
 }
 

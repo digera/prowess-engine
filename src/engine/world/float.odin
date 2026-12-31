@@ -27,15 +27,16 @@ fill_of :: proc(w: ^World, s: shape.Shape) -> ^shape.Fill {
 float :: proc(w: ^World) {
 	if !w.sea.on do return
 	sea.at(&w.sea, f64(w.tick) * f64(DT))
+	top := w.sea.level // no crest is higher
+	for o in w.sea.waves do top += 1.25 * o.high
 	for &t in w.things do if t.on && t.moves && !t.ghost {
-		b := shape.bounds(t.shape)
-		reach := max(shape.length(b.lo), shape.length(b.hi)) * t.size
 		t.wet = 0
-		if t.at.y - reach > w.sea.level + 3 do continue
 		f := fill_of(w, t.shape)
 		if f.count == 0 do continue
 		part := f.volume * t.size * t.size * t.size / f32(f.count)
 		thick := math.pow(part, 1.0 / 3)
+		b := shape.bounds(t.shape)
+		if t.at.y + shape.turned({b.lo * t.size, b.hi * t.size}, t.rot).lo.y - thick > top do continue // most of what is on land asks no wave
 		mid := b3.Body_GetWorldCenter(t.body)
 		v, o := b3.Body_GetLinearVelocity(t.body), b3.Body_GetAngularVelocity(t.body)
 		force, twist: Vec3

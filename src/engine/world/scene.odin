@@ -31,10 +31,11 @@ scene_begin :: proc(w: ^World, s: ^Scene, seed: u64) {
 	s.begin(w)
 	if s.pose != nil do s.pose(w)
 	for &t in w.things do t.was, t.rot_was = t.at, t.rot
+	w.view_was = w.view
 }
 
 scene_tick :: proc(w: ^World, s: ^Scene, input: Input) {
-	w.input = input
+	w.input, w.view_was = input, w.view
 	if s.tick != nil do s.tick(w)
 	step(w)
 	if s.pose != nil do s.pose(w)

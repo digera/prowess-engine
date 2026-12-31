@@ -289,7 +289,7 @@ render :: proc(r: ^Renderer, w: ^world.World, share: f32, view: wgpu.TextureView
 	if r.trace_pipe == nil do return // still being compiled
 	resize(r, full, care.scale)
 	tree_build(&r.tree, w, r, share)
-	e := world.eye(w.view)
+	e := world.eye(world.view_between(w, share))
 	wide := f32(full.x) / f32(full.y)
 	frame := Frame {
 		eye     = e.at,
