@@ -1,0 +1,11 @@
+# Every ball that is poured in comes to rest, in the bowl, and nothing falls through it.
+scene bowl
+wait 5s
+expect balls = 120
+look poured
+until max ball.speed < 0.5 within 12s
+expect min ball.y > 0.05
+expect inside > 110
+expect hits > 200
+look at rest
+state

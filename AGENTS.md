@@ -1,0 +1,66 @@
+# For agents, and for people who work with them
+
+Read this first. It is short because it is true for all of the code; the rest is in the comments at the top of each file.
+
+## The loop
+
+    ./build.sh check                      compiles? 1 to 2 seconds
+    ./build.sh qa                         everything: tests, agree, every play. Under a minute. Run it before you say that something works
+    bin/prowess play - <<< 'scene bowl
+    wait 2s
+    state'                                ask the game anything, in milliseconds, without a window
+    bin/prowess qa NAME --pics            a play as one sheet of pictures in shots/. Look at it
+    bin/prowess shot --scene=X --at=240   one picture. --view=YAW,PITCH,FAR to look from elsewhere
+
+`bin/prowess help play` lists every word a play has. There is no GPU needed: Mesa's lavapipe draws all of it on the processor.
+
+**A change is done when a play shows it.** New behaviour gets a play in `plays/`. A bug gets a play that fails, and then the fix. If somebody
+hands you a `.prowess` file, it is their session: `bin/prowess replay FILE --at=TICK` shows what they saw.
+
+## Rules
+
+1. **One shape, once.** `world.put` takes a `Shape` and makes of it what is seen, what is hit, what it weighs and how it floats. Never build a
+   collider by hand beside a picture, or the other way round. `ghost = true` is for what nobody can touch.
+2. **Everything is code.** No image, model or sound files. A look is a `Material` and a few lines of WGSL, a sound is `pitch` and `ring`.
+3. **The game reads no device and no clock.** Only `w.input`, `w.tick` and `world.chance`. Else no play and no replay is the same twice, and
+   `qa` says so.
+4. **`tick` changes the world, `draw` does not.** `draw` runs once a picture, as often as the screen likes.
+5. **Make shapes when a scene begins,** and put one of each into the world there: a shape the GPU has not seen compiles the shader anew, and
+   that is a hitch. More things of a shape that is known cost nothing.
+6. **What moves is made of convex parts**, joined. Box3D cannot throw about what is hollow. `cut`, `bowl` and other hollow shapes stand still.
+7. **Say what a number is.** Metres, seconds, kilograms, radians; y is up. A constant has its unit in a comment.
+8. Comments say why, not what. No names of models or tools in code or commits.
+
+## Where things are
+
+| | |
+|---|---|
+| `src/game/` | the game. One file for each scene; the list is in `game.odin`. Work here |
+| `plays/` | the tests that play it |
+| `src/engine/shape/` | the tree of solids, materials, and what is worked out from them: WGSL, colliders, volume |
+| `src/engine/world/` | things, Box3D, the hand that grabs, input, floating |
+| `src/engine/sea/` | the waves |
+| `src/engine/render/` | the ray tracer. `shaders/sky.wgsl` is most of how a game looks |
+| `src/engine/sound/` | what is struck rings |
+| `src/engine/play/` | the language of the plays |
+| `src/engine/agree/` | measures whether picture, game and Box3D mean the same shape |
+| `src/main/` | the window, the keys, the command line |
+
+Imports go one way: `shape`, `sea` < `world` < `render`, `sound` < `play`, `agree` < `game` < `main`. The engine never imports the game.
+
+## Many at once
+
+Give each scene and each kind of thing a file of its own, and its own plays: then two agents seldom touch the same lines. The files that
+everybody touches are `game.odin` (one line a scene) and `world.Act` with `keys` in `src/main/window.odin` (one line a key). Keep changes there
+to that line. Engine changes go in a pull request without game changes.
+
+## Traps
+
+- A finer collider is not a better one. Box3D looks at no more than 256 triangles under one body and drops the rest: things fall through.
+  `shape/thin.odin` sees to it. If the log says "complex mesh", look there.
+- Box3D lets things rest about a millimetre apart. That is `world.LENGTH_UNIT`.
+- Where parts of a moving thing overlap, Box3D counts their weight twice.
+- `melt` flows in the picture, but what moves collides as the parts it is melted from. `agree` tells how much that is.
+- More than one line of sight to a point is what makes edges smooth, and what costs. The window finds out by itself what the card can do; F3
+  shows it.
+- Two runs are the same bit for bit on one machine. Whether they are between different systems is not promised.

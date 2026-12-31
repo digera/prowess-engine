@@ -1,0 +1,22 @@
+# A ball is taken out of the bowl by hand, carried, and thrown back at the others.
+scene bowl
+wait 9s
+expect held = 0
+aim near ball over 0.4s
+look about to
+hold grab
+expect held = 1
+drag -0.1 0.75 over 0.6s
+expect held = 1
+expect held.y > 1.8
+look lifted
+drag 0.0 -0.6 over 0.12s
+expect held.speed > 3
+let grab
+expect held = 0
+wait 0.12s
+look thrown
+wait 2s
+expect max ball.speed < 12
+expect balls = 120
+look and after

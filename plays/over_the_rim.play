@@ -1,0 +1,25 @@
+# Thrown out of the bowl, a ball lands on the floor and lies there, and the reset brings all of them back.
+scene bowl
+seed 7
+wait 8s
+aim near ball over 0.3s
+hold grab
+drag 0 0.6 over 0.5s
+drag 1.0 0 over 0.25s
+let grab
+wait 1.2s
+expect inside < 120
+expect min ball.y < 0.4
+expect min ball.y > 0.05
+look one is out
+tap reset
+wait 5s
+expect balls = 120
+expect inside > 110
+hold more
+wait 3s
+let more
+expect balls > 160
+wait 4s
+expect min ball.y > 0.05
+look more

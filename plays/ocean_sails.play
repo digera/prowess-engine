@@ -1,0 +1,25 @@
+# The ship is sailed, and turns; then somebody picks her up and drops her, and she rights herself.
+scene ocean
+wait 3s
+hold forth
+wait 6s
+expect way > 0.8
+look under sail
+hold right
+wait 6s
+let right
+expect upright > 0.7
+look after a turn
+let forth
+wait 1s
+aim ship over 0.3s
+hold grab
+expect held = 1
+drag 0 0.45 over 0.8s
+expect ship.y > 0.6
+look in the hand
+let grab
+wait 6s
+expect upright > 0.85
+expect ship.y > -0.6
+look dropped

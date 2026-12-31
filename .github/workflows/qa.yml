@@ -1,0 +1,49 @@
+# Every push plays the game on three systems. The sheets of pictures hang on the Linux run, under "Artifacts".
+name: qa
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan1 libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libasound2-dev
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-linux-${{ hashFiles('setup.sh') }}
+      - run: ./setup.sh
+      - run: ./build.sh qa --pics --samples=2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sheets
+          path: shots
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-windows-${{ hashFiles('setup.ps1') }}
+      - run: .\setup.ps1
+        shell: pwsh
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: .\build.ps1 qa
+        shell: pwsh
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-mac-${{ hashFiles('setup.sh') }}
+      - run: brew install sdl3 && ./setup.sh
+      - run: LIBRARY_PATH="$(brew --prefix)/lib" ./build.sh qa

@@ -1,0 +1,13 @@
+# What floats does so because of what it is made of: the silver ball goes down, all the rest stays up. And the ship stays upright.
+scene ocean
+wait 3s
+look afloat
+wait 12s
+expect min barrel.y > -1
+expect min crate.y > -1
+expect min buoy.y > -1
+expect min ring.y > -1
+expect max ball.y < -10
+expect upright > 0.9
+turn 60 5 over 0.5s
+look

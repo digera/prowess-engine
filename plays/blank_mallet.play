@@ -1,0 +1,15 @@
+# The smallest scene: one thing of two parts falls over, can be picked up, and is as heavy as wood and rubber are.
+scene blank
+until mallet.speed < 0.02 within 12s
+expect mallet.y > 0.03
+expect mallet.mass > 10
+expect mallet.mass < 40
+aim mallet
+hold grab
+drag 0 0.5 over 0.5s
+expect held.y > 0.5
+look in the hand
+let grab
+wait 3s
+expect mallet.y < 0.3
+look down again

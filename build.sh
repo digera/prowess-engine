@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# ./build.sh             build bin/prowess
+# ./build.sh run ...     build and play. What follows goes to the game: ./build.sh run --scene=blank
+# ./build.sh check       does it compile? Takes a second or two
+# ./build.sh test        the tests of each package, side by side
+# ./build.sh qa          everything a machine can say about the game, in a screenful: tests, agree, every play. Before every push
+# Before the first time: ./setup.sh.   DEBUG=1 builds without optimizing, with bounds and names for a debugger.
+set -euo pipefail
+cd "$(dirname "$0")"
+odin=.tools/odin/odin
+if [ ! -x $odin ]; then
+	echo "run ./setup.sh first" >&2
+	exit 1
+fi
+flags=(-collection:prowess=src/engine -vet -strict-style)
+opt=(-o:speed)
+[ -z "${DEBUG:-}" ] || opt=(-o:none -debug)
+if [ -d .tools/sdl/lib ]; then opt+=("-extra-linker-flags:-L$PWD/.tools/sdl/lib -Wl,-rpath,$PWD/.tools/sdl/lib"); fi
+mkdir -p bin
+build() { $odin build src/main "${flags[@]}" "${opt[@]}" -out:bin/prowess; }
+tests() {
+	local p failed=0
+	local -a jobs=() names=()
+	for p in shape world play sound; do
+		$odin test src/engine/$p "${flags[@]}" "${opt[@]}" -define:ODIN_TEST_LOG_LEVEL=warning -define:ODIN_TEST_FANCY=false -define:ODIN_TEST_THREADS=1 -out:bin/test_$p >bin/test_$p.log 2>&1 &
+		jobs+=($!) names+=("$p")
+	done
+	for p in "${!jobs[@]}"; do
+		if wait "${jobs[$p]}"; then
+			echo "ok    test ${names[$p]}: $(grep -o 'Finished [0-9]* test[s]*' bin/test_${names[$p]}.log | tail -1)"
+		else
+			failed=1
+			echo "FAIL  test ${names[$p]}"
+			tail -25 bin/test_${names[$p]}.log
+		fi
+	done
+	return $failed
+}
+case ${1:-build} in
+build) build;;
+run) shift; build; exec bin/prowess "$@";;
+check) $odin check src/main "${flags[@]}";;
+test) tests;;
+qa)
+	shift
+	build
+	# every play in a process of its own: side by side, and told in order
+	jobs=() logs=() bad=0
+	tests >bin/qa_tests.log 2>&1 & jobs+=($!) logs+=(bin/qa_tests.log)
+	bin/prowess agree "$@" >bin/qa_agree.log 2>&1 & jobs+=($!) logs+=(bin/qa_agree.log)
+	for p in plays/*.play; do
+		n=$(basename "$p" .play)
+		while [ "$(jobs -rp | wc -l)" -ge "$(getconf _NPROCESSORS_ONLN)" ]; do sleep 0.1; done
+		bin/prowess qa "$n" "$@" >"bin/qa_$n.log" 2>&1 & jobs+=($!) logs+=("bin/qa_$n.log")
+	done
+	for i in "${!jobs[@]}"; do
+		wait "${jobs[$i]}" || bad=1
+		cat "${logs[$i]}"
+	done
+	[ $bad = 0 ] && echo "all good" || echo "NOT good: see FAIL above"
+	exit $bad;;
+*) sed -n '2,8s/^# //p' "$0"; exit 2;;
+esac
