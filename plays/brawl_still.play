@@ -1,0 +1,16 @@
+# Who only stands there is found by the bots before long, beaten into the sea, gives a point to one of them, and is back after a moment as good as new.
+scene brawl
+seed 2
+until hurt < 0.1 within 15s
+until upright < 0.98 within 0.8s
+look ouch
+until mode = 2 within 80s
+expect points > 0
+expect out > 6
+look wet
+until mode = 3 within 2.2s
+expect sore = 0
+look from the sky
+until mode = 0 within 3s
+expect out < 4.5
+expect upright > 0.8

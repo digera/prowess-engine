@@ -1,0 +1,17 @@
+# Bots among themselves for a minute: they find each other, hit and fall in, and nobody is stuck, or lost, or thrown to the moon.
+scene brawl
+wait 20s
+expect blows > 3
+look
+wait 20s
+expect blows > 10
+look
+wait 20s
+expect blows > 16
+expect splashes > 1
+expect points > 0
+expect down_most < 4.2
+expect far_most < 25
+expect max body.y < 8
+expect min body.y > -3
+look

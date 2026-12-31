@@ -89,6 +89,7 @@ World :: struct {
 	seed:    u64, // of everything here that is left to chance
 	made:    int, // goes up whenever a thing is made: a new shape may have to be sent to the GPU
 	view:    View,
+	view_was: View, // a tick ago
 	input:   Input, // of this tick
 	before:  Input, // and the one before
 	hand:    Hand,
