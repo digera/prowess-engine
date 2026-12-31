@@ -15,6 +15,7 @@ createServer(async (ask, answer) => {
 	} catch {
 		return answer.writeHead(400).end();
 	}
+	if (path === join(root, "ice")) return answer.writeHead(200, { "content-type": "application/json" }).end('{"iceServers":[]}'); // what worker/index.js says when it has no key
 	if (path !== root && !path.startsWith(root + sep)) return answer.writeHead(403).end();
 	if (path.endsWith(sep) || path === root) path = join(path, "index.html");
 	try {

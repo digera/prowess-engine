@@ -3,6 +3,7 @@
 // one thread for everything, the sound too.
 package main
 
+import "core:math"
 import "base:runtime"
 import "vendor:wgpu"
 
@@ -110,6 +111,14 @@ draw :: proc() {
 	render.render(&ren, w, owed / world.DT, view, {wide, high}, care)
 	wgpu.TextureViewRelease(view)
 	wgpu.TextureRelease(tex)
+}
+
+// A number that the game shows with world.probe, by the name in the box. For the tests as well: nothing if it shows none of that name.
+@(export)
+probe :: proc "c" (size: i32) -> f32 {
+	context = ctx
+	for p in w.probes do if p.name == string(box[:size]) do return p.value
+	return math.nan_f32()
 }
 
 // How it is going, for the tests in web/test and for whoever looks from the console.

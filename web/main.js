@@ -260,6 +260,7 @@ async function start() {
 		return { ...Object.fromEntries(names.map((n, i) => [n, all[i]])), ...hurry, compiled: ready, card: opened.name, wide, high, memory: game.memory.buffer.byteLength, sound: sound.card?.state ?? "none", made: sound.made };
 	}
 	window.prowess = {
+		probe: (name) => game.probe(put(name)), // what a play would ask for: world.probe
 		told,
 		sound,
 		post: (peer, sure, bytes) => game.try(peer, sure ? 1 : 0, put(bytes)),

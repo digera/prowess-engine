@@ -131,11 +131,15 @@ NET_HOOKS :: Net_Hooks {
 	me          = seat_mine,
 }
 
-// What they are called, and the colour of their buoys. Both follow from the hue.
+// What they are called. The colour of a name, and of a buoy, is that of the coat
 @(rodata)
 NAMES := [HUES]string{"BONGO", "PICKLE", "WAFFLE", "NOODLE", "TURNIP", "BISCUIT", "MUFFIN", "GOBLIN"}
-@(rodata)
-BUOYS := [HUES][3]f32{{0.62, 0.030, 0.018}, {0.90, 0.42, 0.015}, {0.02, 0.22, 0.62}, {0.045, 0.40, 0.10}, {0.42, 0.06, 0.50}, {0.86, 0.68, 0.04}, {0.80, 0.14, 0.30}, {0.02, 0.42, 0.44}}
+
+// Of his buoy, and of his name: that of his coat. Only the brown one has a red buoy, as it ought to be, and the white one goes by his cap.
+hue_light :: proc(hue: int) -> world.Vec3 {
+	h := KID_HUES[hue]
+	return kid_light(hue == 0 ? 0xC8281C : hue == 7 ? h.cap : h.coat)
+}
 
 @(private = "file")
 kid_shape, club_shape: s.Shape
@@ -151,7 +155,7 @@ shapes :: proc() {
 	kid_shape = s.paint(s.capsule({0, KID_R, 0}, {0, BODY_TALL - KID_R, 0}, KID_R), cloth)
 
 	// Red as the one in the ocean, or whatever colour is in look. White where it was painted twice, and scuffed where it met heads
-	buoy = s.material({name = "buoy", color = BUOYS[0], rough = 0.32, density = 95, bounce = 0.45, friction = 0.35, roll = 0.0005, pitch = 120, ring = 0.22, code = `
+	buoy = s.material({name = "buoy", color = {0.62, 0.030, 0.018}, rough = 0.32, density = 95, bounce = 0.45, friction = 0.35, roll = 0.0005, pitch = 120, ring = 0.22, code = `
   let q = p - vec3f(0.0, 0.82, 0.0);
   let w = 0.004 + grain;
   m.color = mix(look.rgb, vec3f(0.80, 0.79, 0.74), smoothstep(0.058 + w, 0.058 - w, abs(q.y)));
@@ -339,7 +343,7 @@ kid_new :: proc(w: ^world.World, i, hue: int, bot: bool) {
 	mine := -i32(i + 1) // he does not trip over his own cudgel
 	k.body_id = world.put(w, {name = "body", shape = kid_shape, moves = true, unseen = true, group = mine, at = {0, 20 + 3 * f32(i), 0}})
 	k.club_id = world.put(w, {name = "cudgel", shape = club_shape, moves = true, group = mine, at = {0, 21 + 3 * f32(i), 0}})
-	world.get(w, k.club_id).look.rgb = BUOYS[worn]
+	world.get(w, k.club_id).look.rgb = hue_light(worn)
 	k.grip = world.grip_make(w, k.body_id, k.club_id)
 	k.doll = kid_put(w, worn)
 }
@@ -702,6 +706,10 @@ tell_of :: proc(w: ^world.World) {
 		if k.mode != .Up do b.stuck = max(b.stuck, k.since)
 	}
 	for &p in b.pops do p.age += world.DT
+	count := 0
+	for k in b.kids do if k.on do count += 1
+	world.probe(w, "kids", f32(count))
+	world.probe(w, "seat", f32(b.me))
 	world.probe(w, "yaw", b.yaw)
 	world.probe(w, "pitch", b.pitch)
 	world.probe(w, "cursor_x", b.cursor.x)
@@ -811,20 +819,9 @@ brawl_draw :: proc(w: ^world.World) {
 	b := &brawl
 	e := world.eye(w.view)
 	// who is who, and how it stands
-	line := f32(0.90)
-	if w.wire != nil {
-		if w.wire.room != "" {
-			world.say(w, {-1.70, line}, 0.036, "room %s", w.wire.room, color = {1, 1, 1, 0.8})
-			line -= 0.065
-		}
-		if w.wire.note != "" {
-			world.say(w, {-1.70, line}, 0.028, "%s", w.wire.note, color = {1, 1, 1, 0.7})
-			line -= 0.065
-		}
-		line -= 0.02
-	}
+	line := f32(w.wire == nil ? 0.90 : 0.76) // the page has something to say in that corner
 	for &k, i in b.kids do if k.on {
-		c := BUOYS[k.hue]
+		c := k.hue == 0 ? kid_light(KID_HUES[0].cap) : hue_light(k.hue)
 		bright := [4]f32{math.pow(c.r, 0.42), math.pow(c.g, 0.42), math.pow(c.b, 0.42), 1}
 		bright.rgb = bright.rgb * 0.75 + 0.25
 		x := f32(-1.62)
