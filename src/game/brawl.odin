@@ -37,7 +37,7 @@ PITCH_MOST :: f32(1.15) // rad
 EYE :: f32(1.15) // m over his feet
 KID_KG :: f32(35)
 KID_R :: f32(0.26) // m
-KID_TALL :: f32(1.40) // m
+BODY_TALL :: f32(1.40) // m
 KID_SOAKS :: f32(0.20) // the capsule is wider than the kid in it: only so much of it does the water lift
 WALK :: f32(4.5) // m/s
 WALK_PUSH :: f32(45) // m/s2, the hardest his feet can do
@@ -94,6 +94,8 @@ Brawl :: struct {
 	me:       int, // whose eyes these are, -1 for nobody's. Whoever changes it need do no more
 	me_was:   int,
 	true_:    bool, // this world is the one that counts
+	role:     world.Role, // what this machine is to the others, as far as the brawl has heard
+	rang:     [SEATS][SEATS]int, // the tick in which the cudgel of the first met the second here, whoever is right about it
 	practice: bool, // the one bot there is does not strike back
 	cursor:   world.Vec2,
 	still:    f32, // s since the mouse moved
@@ -112,6 +114,22 @@ Brawl :: struct {
 }
 
 brawl: Brawl
+net_game: Net_Game
+
+// How brawl_net.odin gets at the seats.
+NET_HOOKS :: Net_Hooks {
+	join        = seat_join,
+	leave       = seat_leave,
+	get         = seat_get,
+	put         = seat_put,
+	know        = seat_know,
+	nudge       = seat_nudge,
+	loose_count = loose_count,
+	loose_get   = loose_get,
+	loose_put   = loose_put,
+	loose_nudge = loose_nudge,
+	me          = seat_mine,
+}
 
 // What they are called, and the colour of their buoys. Both follow from the hue.
 @(rodata)
@@ -121,17 +139,19 @@ BUOYS := [HUES][3]f32{{0.62, 0.030, 0.018}, {0.90, 0.42, 0.015}, {0.02, 0.22, 0.
 
 @(private = "file")
 kid_shape, club_shape: s.Shape
+@(private = "file")
+buoy, cloth: s.Material_Id
 
 @(private = "file")
 shapes :: proc() {
 	if kid_shape != 0 do return
-	tall := KID_TALL - 2 * KID_R
+	tall := BODY_TALL - 2 * KID_R
 	volume := math.PI * KID_R * KID_R * (tall + KID_R * 4 / 3)
-	kid := s.material({name = "kid", color = {0.6, 0.5, 0.4}, rough = 0.9, density = KID_KG / volume, bounce = 0.15, friction = 0.5, roll = 0.004, pitch = 95, ring = 0.07})
-	kid_shape = s.paint(s.capsule({0, KID_R, 0}, {0, KID_TALL - KID_R, 0}, KID_R), kid)
+	cloth = s.material({name = "kid", color = {0.6, 0.5, 0.4}, rough = 0.9, density = KID_KG / volume, bounce = 0.15, friction = 0.5, roll = 0.004, pitch = 95, ring = 0.07})
+	kid_shape = s.paint(s.capsule({0, KID_R, 0}, {0, BODY_TALL - KID_R, 0}, KID_R), cloth)
 
 	// Red as the one in the ocean, or whatever colour is in look. White where it was painted twice, and scuffed where it met heads
-	buoy := s.material({name = "buoy", color = BUOYS[0], rough = 0.32, density = 95, bounce = 0.45, friction = 0.35, roll = 0.0005, pitch = 120, ring = 0.22, code = `
+	buoy = s.material({name = "buoy", color = BUOYS[0], rough = 0.32, density = 95, bounce = 0.45, friction = 0.35, roll = 0.0005, pitch = 120, ring = 0.22, code = `
   let q = p - vec3f(0.0, 0.82, 0.0);
   let w = 0.004 + grain;
   m.color = mix(look.rgb, vec3f(0.80, 0.79, 0.74), smoothstep(0.058 + w, 0.058 - w, abs(q.y)));
@@ -156,18 +176,47 @@ brawl_begin :: proc(w: ^world.World) {
 	shapes()
 	kid_make()
 	w.hand.off = true
-	brawl = {me = -1, me_was = -1, crown = -1, true_ = true, lean = {0, 1, 0}}
+	brawl = {me = -1, me_was = -1, crown = -1, true_ = true, lean = {0, 1, 0}, role = role_of(w)}
+	net_begin(&net_game, NET_HOOKS, brawl.role)
 	brawl.loose = island_put(w)
 	w.view = {at = {0, 3.2, 0}, yaw = 0.5, pitch = 0.25, far = 11, fov = 0.9}
-	role := w.wire == nil ? world.Role.Alone : w.wire.role
-	if role == .Guest {
-		brawl.true_ = false
-	} else {
-		brawl.me = seat_join(w, 0, false)
-		for _ in 0 ..< 2 do _ = seat_join(w, free_hue(), true)
-	}
+	seats_fill(w)
 	eyes()
 	tell_of(w)
+}
+
+@(private = "file")
+role_of :: proc(w: ^world.World) -> world.Role {return w.wire == nil ? .Alone : w.wire.role}
+
+// The first who are there. A guest's island is empty until the host has told him who is on it.
+@(private = "file")
+seats_fill :: proc(w: ^world.World) {
+	brawl.true_ = brawl.role != .Guest
+	if !brawl.true_ do return
+	brawl.me = seat_join(w, 0, false)
+	for _ in 0 ..< 2 do _ = seat_join(w, free_hue(), true)
+}
+
+// Who we are to the others is often only known when the scene has long begun. Whoever turns out to be the host goes on with the game he has;
+// for a guest it was all a dream.
+@(private = "file")
+role_hear :: proc(w: ^world.World) {
+	b := &brawl
+	role := role_of(w)
+	if role == b.role do return
+	b.role = role
+	if (role == .Guest) == !b.true_ do return
+	for i in 0 ..< SEATS do seat_leave(w, i)
+	b.me, b.practice, b.crown, b.pops = -1, false, -1, {}
+	seats_fill(w)
+}
+
+// Nobody else is here: no net, or no guest yet.
+@(private = "file")
+alone :: proc() -> bool {
+	if brawl.role == .Guest do return false
+	for g in net_game.guests do if g.peer != 0 do return false
+	return true
 }
 
 // Somebody else's eyes, from now on: they look where he looks.
@@ -242,6 +291,16 @@ seat_put :: proc(w: ^world.World, i: int, to: Seat) {
 	r, u, f := looks(to.wants)
 	d := to.club.at - chest(to.body.at, to.body.rot)
 	k.hand = {s.dot(d, r), s.dot(d, u), s.dot(d, f)}
+}
+
+// All of it but where they are and how they go: that is for seat_nudge. seat_put would open and close his hand every time.
+seat_know :: proc(w: ^world.World, i: int, to: Seat) {
+	if k := &brawl.kids[i]; k.on do k.seat = to
+}
+
+@(private = "file")
+seat_mine :: proc(w: ^world.World, i: int, yaw: f32) {
+	brawl.me, brawl.yaw, brawl.pitch, brawl.cursor = i, yaw, 0, {}
 }
 
 // Adds to where they are and how they go; rot is a turn that comes from the left. For who is told a little at a time where they ought to be.
@@ -325,8 +384,12 @@ kid_stand :: proc(w: ^world.World, i: int, at: world.Vec3, yaw: f32) {
 @(private = "file")
 brawl_tick :: proc(w: ^world.World) {
 	b := &brawl
+	role_hear(w)
+	net_hear(w, &net_game)
+	defer net_tell(w, &net_game)
+	if !alone() do b.practice = false // somebody has come in the middle of it: the one who held still is a bot like all others from now on
 	eyes()
-	if world.pressed(w, .Reset) && (w.wire == nil || w.wire.role == .Alone) do practice(w, !b.practice)
+	if world.pressed(w, .Reset) && alone() do practice(w, !b.practice)
 	look_about(w)
 	if b.true_ do for &k, i in b.kids do if k.on && k.bot {
 		if b.practice do bot_spar(w, i)
@@ -516,7 +579,7 @@ kid_move :: proc(w: ^world.World, k: ^Kid) {
 }
 
 @(private = "file")
-kid_volume :: proc() -> f32 {return math.PI * KID_R * KID_R * (KID_TALL - 2 * KID_R + KID_R * 4 / 3)}
+kid_volume :: proc() -> f32 {return math.PI * KID_R * KID_R * (BODY_TALL - 2 * KID_R + KID_R * 4 / 3)}
 @(private = "file")
 one :: proc(is: bool) -> f32 {return is ? 1 : 0}
 @(private = "file")
@@ -671,9 +734,33 @@ pop_up :: proc(p: Pop) {
 	brawl.next_pop += 1
 }
 
+// A guest hears from the host that somebody was struck, and here the cudgel may never have touched him. A blow without a sound is none: so it
+// counts as one of this tick's meetings, for the ears.
+@(private = "file")
+ring_out :: proc(w: ^world.World) {
+	b := &brawl
+	if b.true_ do return
+	for h in w.hits {
+		who, whom := -1, -1
+		for &k, i in b.kids do if k.on {
+			if k.club_id == h.a || k.club_id == h.b do who = i
+			if k.body_id == h.a || k.body_id == h.b do whom = i
+		}
+		if who >= 0 && whom >= 0 && h.speed > 1 do b.rang[who][whom] = w.tick
+	}
+	for n in net_game.news[:net_game.news_n] do if n.what == .Blow && n.by >= 0 {
+		a, k := &b.kids[n.by], &b.kids[n.who]
+		if !a.on || !k.on || (b.rang[n.by][n.who] > 0 && w.tick - b.rang[n.by][n.who] < world.TICK_HZ / 3) do continue
+		t := world.get(w, k.body_id)
+		at := world.middle(t)
+		append(&w.hits, world.Hit{a = a.club_id, b = k.body_id, at = at, way = s.rotate(t.rot, {0, 0, 1}), speed = 7, of = {buoy, cloth}})
+	}
+}
+
 @(private = "file")
 brawl_pose :: proc(w: ^world.World) {
 	b := &brawl
+	ring_out(w)
 	for &k, i in b.kids do if k.on {
 		t, club := world.get(w, k.body_id), world.get(w, k.club_id)
 		if t == nil || club == nil do continue
@@ -710,7 +797,7 @@ brawl_pose :: proc(w: ^world.World) {
 	mid := world.middle(t)
 	r, _, f := looks({yaw = b.yaw})
 	w.view = {
-		at    = mid + lean * (EYE - KID_TALL / 2) + f * 0.06,
+		at    = mid + lean * (EYE - BODY_TALL / 2) + f * 0.06,
 		yaw   = b.yaw,
 		pitch = b.pitch + clamp(s.dot(lean, f), -0.8, 0.8) * 0.45,
 		roll  = clamp(s.dot(lean, r), -0.8, 0.8) * 0.75,
@@ -775,6 +862,6 @@ brawl_draw :: proc(w: ^world.World) {
 	if b.kids[b.me].mode == .Wet do world.say(w, {0, -0.30}, 0.045, "back in a moment", color = {1, 1, 1, 0.8}, mid = true)
 	if fade := 1 - clamp(f32(w.tick) * world.DT - 10, 0, 1); fade > 0 {
 		world.say(w, {0, -0.80}, 0.036, "flip the mouse to swing     hold the button to reach out", color = {1, 1, 1, 0.9 * fade}, mid = true)
-		world.say(w, {0, -0.88}, 0.030, w.wire == nil || w.wire.role == .Alone ? "W A S D to walk     Space to jump     E to tease     R to practise" : "W A S D to walk     Space to jump     E to tease", color = {1, 1, 1, 0.75 * fade}, mid = true)
+		world.say(w, {0, -0.88}, 0.030, alone() ? "W A S D to walk     Space to jump     E to tease     R to practise" : "W A S D to walk     Space to jump     E to tease", color = {1, 1, 1, 0.75 * fade}, mid = true)
 	}
 }
