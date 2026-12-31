@@ -241,6 +241,14 @@ turned :: proc "contextless" (b: Bounds, q: Quat) -> Bounds {
 	return {c - e, c + e}
 }
 
+// Is there one of those anywhere in it?
+has :: proc(s: Shape, op: Op) -> bool {
+	n := nodes[s]
+	if n.op == op do return true
+	for k in n.kid[:n.kids] do if has(k, op) do return true
+	return false
+}
+
 // A plain ball, however it is painted: the GPU meets those without marching.
 is_ball :: proc(s: Shape) -> (r: f32, ok: bool) {
 	n := nodes[s]

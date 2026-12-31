@@ -18,7 +18,7 @@ Material :: struct {
 	friction: f32,
 	roll:     f32, // what slows it when it rolls, 0..1
 	// the voice, when it is struck
-	pitch:    f32, // Hz, of a ball one metre across. Smaller things are higher
+	pitch:    f32, // Hz, of a lump one metre across. Smaller things are higher, and a solid ball is two octaves over it. How long a blow on it takes comes from this as well
 	ring:     f32, // seconds until it is silent, at that size
 }
 

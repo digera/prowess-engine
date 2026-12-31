@@ -67,6 +67,7 @@ Hit :: struct {
 	at:    Vec3,
 	way:   Vec3, // from a to b
 	speed: f32, // m/s, toward each other
+	late:  f32, // seconds from the beginning of the tick until they met, less than 0 if that was before it. Eyes do not need it, ears do
 	of:    [2]shape.Material_Id,
 }
 
@@ -240,7 +241,15 @@ step :: proc(w: ^World) {
 	ev := b3.World_GetContactEvents(w.id)
 	for h in ev.hitEvents[:ev.hitCount] {
 		a, b := whose(h.shapeIdA), whose(h.shapeIdB)
-		append(&w.hits, Hit{a, b, h.point, h.normal, h.approachSpeed, {shape.Material_Id(h.userMaterialIdA), shape.Material_Id(h.userMaterialIdB)}})
+		// how far apart they were when the tick began, or how far into each other already, at the speed they had
+		late: f32
+		if b3.Contact_IsValid(h.contactId) {
+			apart := max(f32)
+			c := b3.Contact_GetData(h.contactId)
+			for &m in c.manifolds[:c.manifoldCount] do for q in m.points[:m.pointCount] do if q.totalNormalImpulse > 0 do apart = min(apart, q.separation)
+			if apart < max(f32) do late = clamp(apart / max(h.approachSpeed, 0.01), -DT, DT)
+		}
+		append(&w.hits, Hit{a, b, h.point, h.normal, h.approachSpeed, late, {shape.Material_Id(h.userMaterialIdA), shape.Material_Id(h.userMaterialIdB)}})
 	}
 }
 
@@ -248,6 +257,12 @@ speed :: proc(t: ^Thing) -> Vec3 {return t.moves && !t.ghost ? b3.Body_GetLinear
 spin :: proc(t: ^Thing) -> Vec3 {return t.moves && !t.ghost ? b3.Body_GetAngularVelocity(t.body) : {}}
 set_speed :: proc(t: ^Thing, v: Vec3) {if t.moves && !t.ghost do b3.Body_SetLinearVelocity(t.body, v)}
 mass :: proc(t: ^Thing) -> f32 {return t.moves && !t.ghost ? b3.Body_GetMass(t.body) : 0}
+// How many others lean on it, up to eight.
+touching :: proc(t: ^Thing) -> int {
+	if !t.moves || t.ghost do return 0
+	some: [8]b3.ContactData
+	return int(b3.Body_GetContactData(t.body, raw_data(&some), len(some)))
+}
 
 // Somewhere else, at once.
 move_to :: proc(t: ^Thing, at: Vec3, rot: Quat = 1, v: Vec3 = {}) {

@@ -32,6 +32,8 @@ HELP :: `A play, line by line. # begins a remark. T is a time: 90 is ticks, 1.5s
 A TERM is a number the game shows with world.probe, or one of these:
   held                    1 while something is in the hand
   hits                    how many things have met so far
+  heard                   and how many of those blows got a sound, one for each of the two
+  loud                    the sound of this tick, 0..1
   tick
   count ball
   ball:3.speed            or .x .y .z .mass .spin; of the one that is held: held.speed
@@ -63,6 +65,7 @@ Player :: struct {
 	hits:  int,
 	look:  Look,
 	wide:  f32,
+	ears:  ^Listen,
 }
 
 // Plays a text. find: where the scenes are, by name. chance: a seed that goes before the one in the text, if it is not 0.
@@ -71,7 +74,13 @@ run :: proc(name, text: string, find: proc(name: string) -> ^world.Scene, look: 
 	start := time.tick_now()
 	w := new(world.World)
 	defer free(w)
-	p := Player{w = w, look = look, wide = 16.0 / 9.0}
+	p := Player{w = w, look = look, wide = 16.0 / 9.0, ears = listen}
+	// to make the sound takes longer than to play: only for those who ask
+	if p.ears == nil && (strings.contains(text, " loud") || strings.contains(text, " heard")) do p.ears = new(Listen)
+	defer if p.ears != listen {
+		delete(p.ears.samples)
+		free(p.ears)
+	}
 	lines := strings.split_lines(text, context.temp_allocator)
 	seed := max(chance, 1)
 	begun := false
@@ -118,7 +127,7 @@ tick :: proc(p: ^Player) {
 	}
 	world.scene_tick(p.w, p.scene, p.input)
 	p.hits += len(p.w.hits)
-	hear(p.w)
+	hear(p.ears, p.w)
 	p.input.turn, p.input.zoom = {}, 0
 }
 
@@ -325,6 +334,8 @@ term :: proc(p: ^Player, words: []string) -> (v: f32, wrong: string) {
 	switch words[0] {
 	case "held": return world.get(w, w.hand.holds) != nil ? 1 : 0, ""
 	case "hits": return f32(p.hits), ""
+	case "heard": return p.ears == nil ? 0 : f32(p.ears.mixer.heard), ""
+	case "loud": return p.ears == nil ? 0 : p.ears.loud, ""
 	case "tick": return f32(w.tick), ""
 	}
 	for probe in w.probes do if probe.name == words[0] do return probe.value, ""

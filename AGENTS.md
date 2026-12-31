@@ -41,7 +41,7 @@ hands you a `.prowess` file, it is their session: `bin/prowess replay FILE --at=
 | `src/engine/world/` | things, Box3D, the hand that grabs, input, floating |
 | `src/engine/sea/` | the waves |
 | `src/engine/render/` | the ray tracer. `shaders/sky.wgsl` is most of how a game looks |
-| `src/engine/sound/` | what is struck rings |
+| `src/engine/sound/` | what is struck rings. How, is told at the top of `sound.odin`; `RING`, `HARD`, `LEAN` and `WET` are what is taste in it |
 | `src/engine/play/` | the language of the plays |
 | `src/engine/agree/` | measures whether picture, game and Box3D mean the same shape |
 | `src/main/` | the window, the keys, the command line |
@@ -63,6 +63,8 @@ to that line. Engine changes go in a pull request without game changes.
 - `melt` flows in the picture, but what moves collides as the parts it is melted from. `agree` tells how much that is.
 - More than one line of sight to a point is what makes edges smooth, and what costs. The window finds out by itself what the card can do; F3
   shows it.
+- A sound is `--wav=FILE` of a play, and `loud` and `heard` in one. What fades away must not end in the smallest numbers there are, or the
+  mixer takes thirty times as long: that is `TINY`.
 - Two runs are the same bit for bit on one machine, but not on another kind of processor: a pile of balls lies differently on a Mac. So a play
   may not depend on how a pile happens to lie. `bin/prowess play FILE --seeds=24` tells.
 - That goes for sessions as well: `replay` says when it did not come out as it was played.

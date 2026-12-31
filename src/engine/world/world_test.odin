@@ -94,3 +94,20 @@ a_thing_that_is_gone_is_gone :: proc(t: ^testing.T) {
 	take(&w, a)
 	testing.expect(t, get(&w, b) != nil, "taking what is gone took another")
 }
+
+// The tick is 8 ms long, and ears hear a tenth of that: a hit says when it was.
+@(test)
+a_hit_knows_its_time :: proc(t: ^testing.T) {
+	for gap in ([?]f32{0.1006, 0.1040, 0.1075}) { // seconds until they meet
+		w: World
+		begin(&w)
+		defer end(&w)
+		ball := shape.paint(shape.sphere(0.1), shape.SILVER)
+		_ = put(&w, {name = "a", shape = ball, moves = true, at = {-0.1 - 1.5 * gap, 60, 0}, speed = {1.5, 0, 0}})
+		_ = put(&w, {name = "b", shape = ball, moves = true, at = {0.1 + 1.5 * gap, 60, 0}, speed = {-1.5, 0, 0}})
+		for len(w.hits) == 0 && w.tick < 60 do step(&w)
+		if !testing.expect(t, len(w.hits) == 1) do return
+		at := f32(w.tick - 1) * DT + w.hits[0].late
+		testing.expectf(t, abs(at - gap) < 2e-4, "they met at %.5f s, and it says %.5f", gap, at)
+	}
+}

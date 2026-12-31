@@ -1,0 +1,17 @@
+# One hears the balls meet, and hears nothing when they lie still.
+scene bowl
+expect heard = 0
+until loud > 0.3 within 2s
+wait 5s
+expect heard > 300
+until max ball.speed < 0.3 within 12s
+wait 2s
+until loud < 0.01 within 4s
+# a throw is heard again
+aim near ball over 0.4s
+hold grab
+drag -0.1 0.75 over 0.6s
+drag 0.0 -0.6 over 0.12s
+let grab
+until loud > 0.3 within 1s
+print loud
