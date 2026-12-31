@@ -1,3 +1,4 @@
+#+build !js
 package sound
 
 import "core:math"

@@ -1,0 +1,38 @@
+# A flip of the mouse is a blow: the far end of the cudgel comes after the hand and is fast. Who is struck flies two metres, lies there and gets up.
+scene brawl
+tap reset
+wait 1s
+expect blows = 0
+expect ball < 0.8
+drag 0.28 0 over 0.25s
+wait 0.2s
+expect blows = 0
+look wound up
+drag -0.56 0 over 0.07s
+expect ball > 5
+look swung
+until blows = 1 within 0.4s
+until loud > 0.1 within 0.1s
+wait 0.12s
+look struck
+expect max body.speed > 2
+wait 1.0s
+expect min body.x < -1
+expect min body.x > -4.5
+expect score = 0
+expect upright > 0.98
+look and there he lies
+# with the button down the arm is long
+wait 1s
+tap reset
+tap reset
+wait 1s
+expect blows = 1
+hold grab
+drag 0.35 0 over 0.3s
+wait 0.1s
+drag -0.8 0 over 0.08s
+until ball > 8 within 0.3s
+until blows = 2 within 0.4s
+let grab
+look with a long arm

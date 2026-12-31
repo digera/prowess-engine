@@ -1,0 +1,26 @@
+# Whoever is host sends the bots away and calls them back. They stay away while guests come and go, and a guest has no say in it.
+scene brawl
+wait 0.5s
+expect kids = 3
+tap bots
+expect kids = 1
+expect me.seat = 0
+wait 1s
+expect kids = 1
+# somebody to practise with can still be called, and is sent away by the same key
+tap reset
+expect kids = 2
+tap bots
+expect kids = 1
+guest 50 20 5
+until seat > 0 within 2s
+until kids = 2 within 1s
+tap bots
+wait 1s
+expect kids = 2
+expect differ kids = 0
+leave guest
+wait 1s
+expect kids = 1
+tap bots
+expect kids = 3

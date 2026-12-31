@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brawl</title>
+<meta name="description" content="Goofy kids, a small island, big cudgels. Knock your friends into the sea.">
+<meta name="theme-color" content="#f6b73c">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" href="prowess.wasm" as="fetch" type="application/wasm" crossorigin>
+</head>
+<body>
+<canvas id="picture" aria-label="The game"></canvas>
+
+<p id="loading" role="status">Fetching the game<span class="dots" aria-hidden="true"></span></p>
+
+<p id="note" role="status" hidden></p>
+<button id="invite" type="button" hidden>Copy invite link</button>
+<p id="copied" class="unseen" role="status"></p>
+
+<button id="play" type="button" hidden>
+	<strong>Click to play</strong>
+	<span>WASD move, mouse swings, Space jumps, E taunts, B sends the bots away, Esc frees the mouse</span>
+</button>
+
+<section id="sorry" role="alert" hidden>
+	<h1></h1>
+	<p></p>
+	<button type="button">Try again</button>
+</section>
+
+<script src="odin.js"></script>
+<script src="wgpu.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

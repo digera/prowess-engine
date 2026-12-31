@@ -46,7 +46,39 @@ than water, silver is not, and the ship stays upright because there is iron in h
 
 ![A small ship on a big sea, with a barrel, a crate and a buoy](docs/ocean.jpg)
 
+`--scene=brawl` is an island, some kids, and a buoy on a stick for each of them: see below.
+
 `--scene=blank` is a floor and one thing: [src/game/blank.odin](src/game/blank.odin), 22 lines. **Copy it to begin a game.**
+
+## A brawl with friends, in the browser
+
+![Before and after: a flick of the mouse, a buoy on a stick, and swirls in his eyes](docs/brawl.jpg)
+
+Kids on a small island knock each other into the sea. The cudgel hangs from the hand by a spring, and the mouse moves the hand: flip it, and the
+buoy swings. Only past the middle of the picture does the mouse turn the view.
+
+```bash
+./build.sh web                        # .\build.ps1 web on Windows. The whole site is bin/web, about 1.4 MB
+node web/serve.mjs 8000               # http://127.0.0.1:8000
+```
+
+Whoever opens the page has a room, and is its host. **Copy invite link** is all it takes to bring up to seven friends; until they come there are
+bots. It wants a browser with WebGPU. The first visit takes some seconds longer, since the browser compiles the shader.
+
+There is no game server:
+
+| | |
+|---|---|
+| To find each other | a few words over public [Nostr](https://nostr.com) relays, encrypted with the room's code: the relays see neither the code nor anybody's address. [web/net.js](web/net.js) |
+| To play | WebRTC, from browser to browser. The players' machines do learn each other's addresses |
+| What is true | the host's world. Guests say what they want to do, never where they are or whom they struck. Each runs the whole world himself, so his own cudgel does not lag, and is put right 40 times a second. [src/game/brawl_net.odin](src/game/brawl_net.odin) |
+
+When the host goes, his guests play on against bots, each for himself, or start a room of their own. If he opens his link again, they are back
+with him by themselves.
+
+To put it up at Cloudflare: build the site, then `npx wrangler deploy`. Some routers let nothing through directly, and for people behind those it
+takes a TURN server. That is a key you make there and hand to the worker as a secret; how, is at the top of [worker/index.js](worker/index.js).
+Nothing of the kind is in this repository.
 
 ## One shape, four answers
 
@@ -96,7 +128,7 @@ without looking at it. In the window, F5 keeps the whole session in a small file
 
 People start with [CONTRIBUTING.md](CONTRIBUTING.md), agents with [AGENTS.md](AGENTS.md). Both are one page.
 
-What is not here yet: a browser version, controllers, more than one player, saving, menus, and moving things that are hollow. There is one
+What is not here yet: controllers, touch, another host when the first one goes, saving, menus, and moving things that are hollow. There is one
 light, and everything is ray traced, which asks for a real graphics card at large sizes; the window lowers its resolution by itself to keep up.
 
 ## Licence

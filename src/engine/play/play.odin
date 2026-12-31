@@ -19,12 +19,15 @@ HELP :: `A play, line by line. # begins a remark. T is a time: 90 is ticks, 1.5s
   wait T
   aim WHAT [over T]       bring the cursor onto a thing: ball, or ball:3 for one of many; near ball for the one closest to the eye that
                           is in sight; at X Y Z for a place in the world; or X Y for one in the picture, the middle is 0 0, the top 0 1
-  hold ACT, let ACT       grab more reset slow left right forth back jump use
+  hold ACT, let ACT       grab more reset slow left right forth back jump use bots
   tap ACT                 both, with a tick between
   drag X Y over T         the cursor, by so much
   turn X Y over T         the view, in degrees
   zoom N                  so many clicks of the wheel
   look [WORDS]            a picture for the sheet
+  guest [LAG JITTER LOSS] somebody joins over a net with weather in it: ms, ms, percent. From here on the lines are for him, until
+  at host, at guest       says who is meant. Those whose turn it is not go on with what they hold. A second one is guest:1
+  leave guest             he is gone
   state                   what is where, in a few lines
   print TERM
   expect TERM < NUMBER    or > = != <= >=
@@ -37,6 +40,8 @@ A TERM is a number the game shows with world.probe, or one of these:
   tick
   count ball
   ball:3.speed            or .x .y .z .mass .spin; of the one that is held: held.speed
+  differ TERM             how far that is from what it is at the host
+  letters, lost           bytes that this one has sent, and letters that the weather took, if there are guests
   max ball.speed          or min, or mean: of all that have the name`
 
 Report :: struct {
@@ -66,6 +71,7 @@ Player :: struct {
 	look:  Look,
 	wide:  f32,
 	ears:  ^Listen,
+	net:   Net,
 }
 
 // Plays a text. find: where the scenes are, by name. chance: a seed that goes before the one in the text, if it is not 0.
@@ -85,6 +91,7 @@ run :: proc(name, text: string, find: proc(name: string) -> ^world.Scene, look: 
 	seed := max(chance, 1)
 	begun := false
 	defer if begun do world.end(w)
+	defer net_end(&p)
 	for line, i in lines {
 		bare := line
 		if at := strings.index_byte(bare, '#'); at >= 0 do bare = bare[:at]
@@ -109,25 +116,40 @@ run :: proc(name, text: string, find: proc(name: string) -> ^world.Scene, look: 
 		if r.why != "" {
 			r.line = i + 1
 			r.why = strings.clone(r.why)
-			if begun && look.call != nil do look.call(look.data, w, fmt.tprintf("FAILED, line %d", r.line))
+			if begun && look.call != nil do look.call(look.data, p.w, fmt.tprintf("FAILED, line %d", r.line))
 			break
 		}
 	}
 	r.ok = r.why == ""
-	if begun do r.ticks, r.print = w.tick, world.fingerprint(w)
+	if begun do r.ticks, r.print = w.tick, net_print(&p)
 	r.ms = time.duration_milliseconds(time.tick_since(start))
 	return
 }
 
 @(private)
 tick :: proc(p: ^Player) {
+	if len(p.net.all) == 0 {
+		tick_one(p)
+		return
+	}
+	here := p.net.on
+	for m, i in p.net.all do if !m.gone {
+		turn_to(p, i)
+		tick_one(p)
+	}
+	turn_to(p, here)
+	carry(p)
+}
+
+@(private)
+tick_one :: proc(p: ^Player) {
 	if p.aims.gen != 0 {
 		if t := world.get(p.w, p.aims); t != nil do p.input.cursor, _ = world.seen(world.eye(p.w.view), t.at)
 		else do p.aims = {}
 	}
 	world.scene_tick(p.w, p.scene, p.input)
 	p.hits += len(p.w.hits)
-	hear(p.ears, p.w)
+	if p.net.on == 0 do hear(p.ears, p.w)
 	p.input.turn, p.input.zoom = {}, 0
 }
 
@@ -166,7 +188,7 @@ do_line :: proc(p: ^Player, r: ^Report, words: []string) -> (why: string) {
 	}
 	act :: proc(rest: []string) -> (a: world.Act, ok: bool) {
 		if len(rest) != 1 do return
-		for name, v in ([world.Act]string{.Grab = "grab", .More = "more", .Reset = "reset", .Slow = "slow", .Left = "left", .Right = "right", .Forth = "forth", .Back = "back", .Jump = "jump", .Use = "use"}) {
+		for name, v in ([world.Act]string{.Grab = "grab", .More = "more", .Reset = "reset", .Slow = "slow", .Left = "left", .Right = "right", .Forth = "forth", .Back = "back", .Jump = "jump", .Use = "use", .Bots = "bots"}) {
 			if name == rest[0] do return v, true
 		}
 		return
@@ -219,7 +241,7 @@ do_line :: proc(p: ^Player, r: ^Report, words: []string) -> (why: string) {
 		p.aims = id
 	case "hold", "let", "tap":
 		a, ok := act(rest)
-		if !ok do return "grab more reset slow left right forth back jump use: one of these"
+		if !ok do return "grab more reset slow left right forth back jump use bots: one of these"
 		if words[0] == "let" do p.input.held -= {a}
 		else do p.input.held += {a}
 		tick(p)
@@ -242,9 +264,22 @@ do_line :: proc(p: ^Player, r: ^Report, words: []string) -> (why: string) {
 		p.input.zoom = numbers.x
 		tick(p)
 	case "look":
+		if p.look.call != nil && p.scene.draw != nil do p.scene.draw(w) // what the player has before him, words and all
 		if p.look.call != nil do p.look.call(p.look.data, w, strings.join(words[1:], " ", context.temp_allocator))
 	case "state":
+		if len(p.net.all) > 0 do fmt.sbprintf(&r.said, "%s: ", p.net.all[p.net.on].name)
 		state(w, &r.said)
+		if p.scene.tell != nil do p.scene.tell(w, &r.said)
+	case "guest":
+		if len(p.net.all) >= 8 do return "that is enough of them"
+		if len(rest) != 0 && count != 3 do return "guest wants nothing, or three numbers: lag and jitter in ms, loss in percent"
+		if count == 3 do p.net.weather = {int(numbers.x / 1000 * world.TICK_HZ + 0.5), int(numbers.y / 1000 * world.TICK_HZ + 0.5), numbers.z / 100}
+		guest_comes(p)
+	case "at", "leave":
+		i := len(rest) == 1 ? machine(p, rest[0]) : -1
+		if i < 0 || (i == 0 && words[0] == "leave") do return fmt.tprintf("%s whom? host, guest, guest:1, if they are there", words[0])
+		if words[0] == "at" do turn_to(p, i)
+		else do guest_goes(p, i)
 	case "print":
 		v, wrong := term(p, rest)
 		if wrong != "" do return wrong
@@ -310,6 +345,17 @@ nearest :: proc(p: ^Player, name: string) -> (best: world.Id) {
 term :: proc(p: ^Player, words: []string) -> (v: f32, wrong: string) {
 	w := p.w
 	if len(words) == 0 do return 0, "of what?"
+	if words[0] == "differ" {
+		if len(p.net.all) == 0 do return 0, "there is nobody to differ from: guest"
+		here := p.net.on
+		defer turn_to(p, here)
+		v, wrong = term(p, words[1:])
+		if wrong != "" do return
+		turn_to(p, 0)
+		o: f32
+		o, wrong = term(p, words[1:])
+		return abs(v - o), wrong
+	}
 	if len(words) == 2 {
 		if words[0] == "count" {
 			for &t in w.things do if t.on && t.name == words[1] do v += 1
@@ -331,7 +377,10 @@ term :: proc(p: ^Player, words: []string) -> (v: f32, wrong: string) {
 		if n == 0 do wrong = fmt.tprintf("there is no %s", name)
 		return
 	}
+	if p.scene.ask != nil && len(words) == 1 do if x, ok := p.scene.ask(w, words[0]); ok do return x, ""
 	switch words[0] {
+	case "letters": return len(p.net.all) == 0 ? 0 : f32(p.net.all[p.net.on].sent), ""
+	case "lost": return f32(p.net.lost), ""
 	case "held": return world.get(w, w.hand.holds) != nil ? 1 : 0, ""
 	case "hits": return f32(p.hits), ""
 	case "heard": return p.ears == nil ? 0 : f32(p.ears.mixer.heard), ""

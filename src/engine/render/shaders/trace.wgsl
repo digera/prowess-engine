@@ -190,17 +190,25 @@ fn skin(i: u32, p: vec3f, far: f32) -> Skin {
   let t = things[i];
   let q = turn(t.turn, (p - t.at) / t.size);
   var n: vec3f;
-  let what = shape_at(t.shape & 0x7FFFFFFFu, q);
-  if (is_ball(t)) {
-    n = normalize(p - t.at);
-  } else {
-    let h = max(0.0004, 0.0004 * far) / t.size;
-    let e = vec2f(1.0, -1.0);
-    n = e.xyy * shape_at(t.shape, q + e.xyy * h).x + e.yyx * shape_at(t.shape, q + e.yyx * h).x
-      + e.yxy * shape_at(t.shape, q + e.yxy * h).x + e.xxx * shape_at(t.shape, q + e.xxx * h).x;
-    n = turn(vec4f(-t.turn.xyz, t.turn.w), normalize(n));
+  let ball = is_ball(t);
+  let h = max(0.0004, 0.0004 * far) / t.size;
+  // In a loop, and one that nobody can unroll beforehand: compilers put all shapes in wherever shape_at is written, and five times that is what
+  // a browser on Windows compiles longest
+  let taps = array(vec3f(1.0, -1.0, -1.0), vec3f(-1.0, -1.0, 1.0), vec3f(-1.0, 1.0, -1.0), vec3f(1.0, 1.0, 1.0), vec3f(0.0));
+  var what: vec2f;
+  for (var i = select(0, 4, ball); i < 5; i++) {
+    what = shape_at(t.shape & 0x7FFFFFFFu, q + taps[i] * h);
+    n += taps[i] * what.x;
   }
-  let m = materials[u32(max(what.y, 0.0))];
+  if (ball) { n = normalize(p - t.at); } else { n = turn(vec4f(-t.turn.xyz, t.turn.w), normalize(n)); }
+  var m = materials[u32(max(what.y, 0.0))];
+  if (m.pattern == 5u) {
+    // A look of the game's own. p: the place, in the frame of the shape and before its size; n: the way out there, in the same frame; grain:
+    // how wide a point of the picture is there, for edges; look: Thing.look. Its lines change m: color, rough, metal, glow.
+    let own_n = turn(t.turn, n);
+    m = own(u32(max(what.y, 0.0)), q, own_n, far * 2.0 * length(f.up) / f.size.y / t.size, t.look, m);
+    return Skin(n, m.color * t.tint, m);
+  }
   var k = 0.0;
   let g = q * t.size / max(m.scale, 1e-4);
   switch m.pattern {
@@ -227,15 +235,11 @@ fn air(c: vec3f, v: vec3f, far: f32) -> vec3f {
   return mix(sky(vec3f(v.x, max(v.y, 0.0), v.z), 1.0) * 0.8, c, exp(-pow(far / 17.0, 2.0)));
 }
 
-// What stands in the water where the eye looks into it, and how much of its light comes back up.
-fn sunken(p: vec3f, v: vec3f, n: vec3f, far: f32) -> vec4f {
-  let into = refract(v, n, 1.0 / 1.33);
-  let hit = meet(p, into, CLEAR * 3.0);
-  if (hit.thing < 0) { return vec4f(0.0); }
-  let q = p + into * hit.t;
-  let s = skin(u32(hit.thing), q, far + hit.t);
+// What stands in the water where the eye looks into it, and how much of its light comes back up. p: where the line went in, way: how far it went
+// from there.
+fn sunken(p: vec3f, q: vec3f, way: f32, s: Skin) -> vec4f {
   let deep = max(p.y - q.y, 0.0);
-  let left = exp(-(hit.t + deep) * THIRST / CLEAR);
+  let left = exp(-(way + deep) * THIRST / CLEAR);
   let light = f.shine * (0.25 + 0.75 * max(dot(s.n, f.lamp), 0.0)) * 0.7 + sky_on(s.n) * 2.0;
   let web = 0.7 + 1.2 * pow(lace(q.xz * 0.9), 6.0); // the net of light that waves throw on what lies under them
   // silver down there shows the water round it
@@ -243,6 +247,11 @@ fn sunken(p: vec3f, v: vec3f, n: vec3f, far: f32) -> vec4f {
   return vec4f(c * light * web * left, left.y);
 }
 
+// The line into the water that is still to be followed.
+struct Dip { on: bool, p: vec3f, way: vec3f, far: f32, body: vec3f, much: vec3f }
+
+// meet, skin, lit and open stand here once each, and that is why this reads less straight than it could: in a browser on Windows each place that
+// calls them is another copy of all shapes in the compiled shader. Nine copies took the brawl 18 seconds to load.
 fn look(o0: vec3f, v0: vec3f) -> vec3f {
   var o = o0;
   var v = v0;
@@ -250,20 +259,50 @@ fn look(o0: vec3f, v0: vec3f) -> vec3f {
   var through = vec3f(1.0); // how much of what is still to come reaches the eye
   let last = i32(f.bounces);
   var far = 0.0;
-  for (var n = 0; n <= last; n++) {
-    let hit = meet(o, v, FAR);
-    let wave = meet_sea(o, v, hit.t, select(0.012, 0.0016, n == 0), select(8, WAVES, n == 0));
-    if (wave < hit.t) {
-      far += wave;
-      let p = o + v * wave;
-      let seen = lit(p + vec3f(0.0, 0.02, 0.0), f.lamp, 12.0);
+  var done = false;
+  var dip: Dip;
+  for (var n = 0; n <= last + 1; n++) {
+    // at the very end comes the line that went into the water, if there was one
+    let under = done || n > last;
+    if (under) {
+      if (!dip.on) { break; }
+      o = dip.p;
+      v = dip.way;
+    }
+    let hit = meet(o, v, select(FAR, CLEAR * 3.0, under));
+    var wave = FAR * 2.0;
+    if (!under) { wave = meet_sea(o, v, hit.t, select(0.012, 0.0016, n == 0), select(8, WAVES, n == 0)); }
+    let wet = wave < hit.t;
+    if (!wet && hit.thing < 0) {
+      if (under) { break; }
+      sum += through * sky(v, 0.0);
+      done = true;
+      continue;
+    }
+    let way = select(hit.t, wave, wet);
+    far = select(far, dip.far, under) + way;
+    let p = o + v * way;
+    var s: Skin;
+    if (!wet) { s = skin(u32(hit.thing), p, far); }
+    if (under) {
+      let c = sunken(o, p, way, s);
+      if (c.a > 0.0001) { sum += dip.much * (c.rgb - dip.body * c.a); }
+      break;
+    }
+    // how much of the lamp and of the sky is seen from there
+    let metal = !wet && s.m.metal > 0.5;
+    let lamp = max(dot(s.n, f.lamp), 0.0);
+    var seen = 0.0;
+    if (wet || (!metal && lamp > 0.0)) { seen = lit(p + select(s.n * 0.002, vec3f(0.0, 0.02, 0.0), wet), f.lamp, select(30.0, 12.0, wet)); }
+    // the rougher, the less of a mirror: then it is lit by a sky that is blurred, and by the lamp
+    let clear = select(0.0, 1.0 - smoothstep(0.05, 0.45, s.m.rough), metal);
+    var shade = 1.0;
+    if (!wet && (clear < 0.99 || n == last)) { shade = open(p, s.n, hit.thing); }
+
+    if (wet) {
       let w = water(p, v, far, seen);
-      var c = w.body;
-      if (n == 0) {
-        let s = sunken(p, v, w.n, far);
-        c = mix(c, s.rgb + c * (1.0 - s.a), step(0.0001, s.a));
-      }
-      c = mix(c * (1.0 - w.mirror), w.foam, w.much);
+      var c = mix(w.body * (1.0 - w.mirror), w.foam, w.much);
+      if (n == 0) { dip = Dip(true, p, refract(v, w.n, 1.0 / 1.33), far, w.body, through * (1.0 - w.mirror) * (1.0 - w.much) * clear_air(far)); }
       // the sun in it, scattered by facets that lean by chance
       let h = normalize(f.lamp - v);
       let nh = max(dot(w.n, h), 0.001);
@@ -272,41 +311,33 @@ fn look(o0: vec3f, v0: vec3f) -> vec3f {
       c += f.shine * glint * seen * (1.0 - w.much) * 0.5;
       sum += through * air(c, v, far);
       through *= w.mirror * (1.0 - w.much) * clear_air(far);
-      if (n == last || max(through.x, through.y) < 0.012) { return sum + through * sky(normalize(vec3f(reflect(v, w.n).x, 0.15, reflect(v, w.n).z)), 0.5); }
       v = reflect(v, w.n);
+      if (n == last || max(through.x, through.y) < 0.012) {
+        sum += through * sky(normalize(vec3f(v.x, 0.15, v.z)), 0.5);
+        done = true;
+        continue;
+      }
       v = normalize(vec3f(v.x, max(v.y, 0.015), v.z));
       o = p + vec3f(0.0, 0.01 + 0.002 * far, 0.0);
       continue;
     }
-    if (hit.thing < 0) { return sum + through * sky(v, 0.0); }
-    far += hit.t;
-    let p = o + v * hit.t;
-    let s = skin(u32(hit.thing), p, far);
-    let nv = max(dot(s.n, -v), 0.0);
-    let fr = pow(1.0 - nv, 5.0);
+    let fr = pow(1.0 - max(dot(s.n, -v), 0.0), 5.0);
     let r = reflect(v, s.n);
-    if (s.m.metal > 0.5) {
+    if (metal) {
       let tint = s.color + (1.0 - s.color) * fr;
-      // the rougher, the less of a mirror: then it is lit by a sky that is blurred, and by the lamp
-      let clear = 1.0 - smoothstep(0.05, 0.45, s.m.rough);
       if (clear < 0.99 || n == last) {
-        let o1 = open(p, s.n, hit.thing);
-        let blurred = sky(r, max(s.m.rough, 0.15)) * o1 * o1;
+        let blurred = sky(r, max(s.m.rough, 0.15)) * shade * shade;
         sum += through * tint * air(blurred, v, far) * select(1.0 - clear, 1.0, n == last);
       }
       through *= tint * clear;
     } else {
-      let shade = open(p, s.n, hit.thing);
-      let lamp = max(dot(s.n, f.lamp), 0.0);
-      var light = sky_on(s.n) * shade * 3.0;
-      if (lamp > 0.0) { light += f.shine * lamp * lit(p + s.n * 0.002, f.lamp, 30.0); }
+      let light = sky_on(s.n) * shade * 3.0 + f.shine * lamp * seen;
       let f0 = 0.04 + 0.96 * fr * (1.0 - s.m.rough);
       let c = s.color * light * (1.0 - f0) + s.color * s.m.glow;
       sum += through * air(c, v, far);
-      let wet = f0 * (1.0 - s.m.rough) * (1.0 - s.m.rough);
-      through *= wet * clear_air(far);
+      through *= f0 * (1.0 - s.m.rough) * (1.0 - s.m.rough) * clear_air(far);
     }
-    if (max(through.x, max(through.y, through.z)) < 0.012) { break; }
+    if (max(through.x, max(through.y, through.z)) < 0.012) { done = true; }
     o = p + s.n * EPS * (1.0 + far);
     v = r;
   }

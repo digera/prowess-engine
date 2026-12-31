@@ -22,6 +22,7 @@ Gpu_Thing :: struct {
 	ball:    f32,
 	tint:    Vec3,
 	_:       f32,
+	look:    Vec4,
 }
 Gpu_Node :: struct {
 	lo:    Vec3,
@@ -29,7 +30,7 @@ Gpu_Node :: struct {
 	hi:    Vec3,
 	count: u32,
 }
-#assert(size_of(Gpu_Thing) == 80 && size_of(Gpu_Node) == 32)
+#assert(size_of(Gpu_Thing) == 96 && size_of(Gpu_Node) == 32)
 
 THINGS_MOST :: 4096
 LEAF :: 2 // things in the last boxes
@@ -51,7 +52,7 @@ tree_build :: proc(t: ^Tree, w: ^world.World, r: ^Renderer, share: f32) {
 	clear(&t.order)
 	clear(&t.nodes)
 	clear(&t.sorted)
-	for &o in w.things do if o.on && len(t.things) < THINGS_MOST {
+	for &o in w.things do if o.on && !o.unseen && len(t.things) < THINGS_MOST {
 		which, _ := slice.linear_search(r.shapes[:], o.shape)
 		at := linalg.lerp(o.was, o.at, share)
 		q := o.moves ? linalg.quaternion_nlerp(o.rot_was, o.rot, share) : o.rot
@@ -64,6 +65,7 @@ tree_build :: proc(t: ^Tree, w: ^world.World, r: ^Renderer, share: f32) {
 			hi    = b.hi,
 			shape = u32(which),
 			tint  = o.tint,
+			look  = o.look,
 		}
 		box: shape.Bounds
 		if ball, ok := shape.is_ball(o.shape); ok {

@@ -14,6 +14,7 @@ struct Thing {
   lo: vec3f, shape: u32,       // its box, in its own frame and before its size. The top bit of shape: it is a plain ball
   hi: vec3f, ball: f32,        // that ball's radius
   tint: vec3f, spare: f32,
+  look: vec4f,                 // the game's own: Thing.look
 }
 struct Node { lo: vec3f, first: u32, hi: vec3f, count: u32 } // count 0: two nodes from first on. Else so many things from first on
 struct Material {

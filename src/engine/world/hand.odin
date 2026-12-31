@@ -26,11 +26,14 @@ Act :: enum u32 {
 	Back,
 	Jump,
 	Use,
+	Bots, // with them, or without
 }
 
 down :: proc(w: ^World, a: Act) -> bool {return a in w.input.held}
 pressed :: proc(w: ^World, a: Act) -> bool {return a in w.input.held && a not_in w.before.held}
 released :: proc(w: ^World, a: Act) -> bool {return a not_in w.input.held && a in w.before.held}
+// How far the cursor went in this tick.
+slide :: proc(w: ^World) -> Vec2 {return w.tick == 0 ? {} : w.input.cursor - w.before.cursor}
 
 // Where the picture is seen from. It is part of the world, since what a cursor is on depends on it.
 View :: struct {
@@ -38,6 +41,7 @@ View :: struct {
 	yaw, pitch: f32,
 	far:        f32, // from there
 	fov:        f32, // up and down, radians
+	roll:       f32, // to the right, radians: for somebody who is knocked over
 }
 
 Eye :: struct {
@@ -51,8 +55,23 @@ eye :: proc "contextless" (v: View) -> (e: Eye) {
 	e.fwd = {-sy * cp, -sp, -cy * cp}
 	e.right = {cy, 0, -sy}
 	e.up = shape.cross(e.right, e.fwd)
+	if v.roll != 0 {
+		sr, cr := math.sincos(v.roll)
+		e.right, e.up = e.right * cr - e.up * sr, e.up * cr + e.right * sr
+	}
 	e.at = v.at - e.fwd * v.far
 	e.tan = math.tan(v.fov / 2)
+	return
+}
+
+// Where it is seen from between the last tick and this one. Things are drawn there, and an eye that walks has to be as smooth as they are.
+view_between :: proc "contextless" (w: ^World, share: f32) -> (v: View) {
+	v = w.view
+	v.at += (w.view_was.at - v.at) * (1 - share)
+	v.yaw += (w.view_was.yaw - v.yaw) * (1 - share)
+	v.pitch += (w.view_was.pitch - v.pitch) * (1 - share)
+	v.roll += (w.view_was.roll - v.roll) * (1 - share)
+	v.far += (w.view_was.far - v.far) * (1 - share)
 	return
 }
 
@@ -85,6 +104,7 @@ Hand :: struct {
 	deep:  f32, // metres into the picture
 	at:    Vec3,
 	over:  Id, // what it would take hold of
+	off:   bool, // a scene that has other uses for the button
 }
 
 HAND_HZ :: f32(7) // how tightly it follows
@@ -104,6 +124,7 @@ hand_begin :: proc(w: ^World) {
 @(private)
 hand_step :: proc(w: ^World) {
 	h := &w.hand
+	if h.off do return
 	e := eye(w.view)
 	way := through(e, w.input.cursor)
 	t := get(w, h.holds)

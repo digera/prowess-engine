@@ -1,5 +1,7 @@
+#+build !js
 package play
 
+import "core:mem"
 import "core:strings"
 import "core:testing"
 
@@ -14,8 +16,29 @@ drop := world.Scene {
 		for i in 0 ..< 3 do _ = world.put(w, {name = "ball", shape = shape.paint(shape.sphere(0.2), shape.CHALK), at = {f32(i) - 1, 1, 0}, moves = true})
 	},
 }
+
+// Two who tell each other how long they have held a key. What they count is kept outside of the world, as games do.
 @(private = "file")
-find :: proc(name: string) -> ^world.Scene {return name == "" || name == "drop" ? &drop : nil}
+count: struct {
+	mine, heard: u8,
+}
+@(private = "file")
+talk := world.Scene {
+	name = "talk",
+	begin = proc(w: ^world.World) {count = {}},
+	tick = proc(w: ^world.World) {
+		if world.down(w, .Use) do count.mine += 1
+		if w.wire == nil do return
+		for &l in w.wire.inbox do if l.kind == .Word do count.heard = max(count.heard, l.data[0])
+		world.post(w, world.EVERYBODY, {count.mine})
+	},
+	ask = proc(w: ^world.World, what: string) -> (f32, bool) {
+		return what == "mine" ? f32(count.mine) : f32(count.heard), what == "mine" || what == "heard.it"
+	},
+	own = proc(n: int) -> []u8 {return n == 0 ? mem.ptr_to_bytes(&count) : nil},
+}
+@(private = "file")
+find :: proc(name: string) -> ^world.Scene {return name == "" || name == "drop" ? &drop : name == "talk" ? &talk : nil}
 
 @(test)
 a_hand_takes_carries_and_lets_go :: proc(t: ^testing.T) {
@@ -37,4 +60,13 @@ what_is_wrong_is_said :: proc(t: ^testing.T) {
 		testing.expectf(t, strings.contains(r.why, c.why), "%s: %s", c.play, r.why)
 		testing.expect_value(t, r.line, c.line)
 	}
+}
+
+@(test)
+several_play_in_one :: proc(t: ^testing.T) {
+	r := run("t", "scene talk\nhold use\nwait 9\nlet use\nguest 50 0 0\nexpect mine = 0\nwait 1\nexpect heard.it = 0\nuntil heard.it = 10 within 0.2s\nhold use\nwait 2\nlet use\nexpect mine = 3\nexpect differ mine = 7\nat host\nexpect mine = 10\nexpect lost = 0\nuntil heard.it = 3 within 0.2s\nleave guest\nwait 0.2s", find)
+	testing.expectf(t, r.ok, "line %d: %s", r.line, r.why)
+	bad := "scene talk\nguest 60 20 30\nwait 2s\nexpect lost > 40\nexpect letters > 100"
+	a, b := run("t", bad, find), run("t", bad, find)
+	testing.expectf(t, a.ok && b.ok && a.print == b.print, "line %d: %s", a.line, a.why)
 }

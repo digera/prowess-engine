@@ -1,0 +1,33 @@
+# Two play one brawl over a poor net: 50 ms one way, up to 20 more, and one letter in twenty is lost. Both see the same, and who walks, walks at once.
+scene brawl
+wait 1s
+guest 50 20 5
+until seat > 0 within 2s
+wait 0.5s
+expect kids = 3
+expect differ kids = 0
+until differ noodle.x < 0.1 within 2s
+# his own steps do not wait for the host: in 0.1 s no answer can be there
+until me.mode = 0 within 3s
+hold forth
+wait 0.1s
+expect me.speed > 1
+wait 0.5s
+let forth
+until differ noodle.x < 0.1 within 3s
+until differ noodle.z < 0.1 within 3s
+look the guest
+at host
+look the host
+wait 20s
+expect net.guests = 1
+expect net.bad = 0
+expect net.late < 30
+expect lost > 10
+at guest
+until differ points = 0 within 1s
+expect differ kids = 0
+leave guest
+wait 1s
+expect net.guests = 0
+expect kids = 3

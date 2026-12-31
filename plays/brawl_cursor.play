@@ -1,0 +1,32 @@
+# The mouse has some play in the middle: there it moves the hand and what is in it. Only what goes past the rim turns the view.
+scene brawl
+tap reset
+wait 1.5s
+expect ball < 0.6
+expect yaw = 0
+drag 0.2 0 over 0.2s
+expect yaw = 0
+expect cursor_x > 0.19
+expect swing > 0.7
+look a little to the right
+# all the way to the rim that one sees nothing turns: the fog of the cursor is 0.065 wide, and touches it at 0.385
+drag 0.18 0 over 0.3s
+expect yaw = 0
+look at the rim
+drag 0.9 0 over 0.5s
+expect cursor_x < 0.451
+expect cursor_x > 0.40
+expect yaw < -0.4
+expect yaw > -0.8
+look a lot
+drag -0.5 0 over 0.3s
+expect yaw < -0.4
+expect cursor_x < 0
+# let go of, it goes back to the middle, and the view stays
+wait 4s
+expect cursor_x > -0.02
+expect ball < 0.6
+expect upright > 0.99
+drag 0 -1.0 over 0.4s
+expect pitch > 0.2
+look down

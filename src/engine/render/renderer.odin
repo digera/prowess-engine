@@ -1,6 +1,7 @@
 // The picture: a world goes in, light comes out. Nothing in here changes the world.
 package render
 
+import "core:fmt"
 import "core:math"
 import "core:slice"
 import "core:strings"
@@ -75,7 +76,9 @@ Letter :: struct {
 	scale: f32,
 	color: Vec4,
 	half:  f32,
-	_:     [3]f32,
+	round: f32, // points: the radius, if it is a circle and no letter
+	line:  f32, // points, and 0 is fog
+	soft:  f32, // points
 }
 
 Target :: struct {
@@ -89,6 +92,7 @@ Care :: struct {
 	scale:   f32, // of its lines, 0..1
 	samples: int, // lines of sight to a point
 	bounces: int, // from mirror to mirror
+	most:    f32, // points at most, if the picture has more than that. 0: as many as it has
 }
 
 Renderer :: struct {
@@ -119,6 +123,8 @@ Renderer :: struct {
 	show_group:   wgpu.BindGroup,
 	full:         [2]u32,
 	built:        int, // times the shapes were compiled
+	known:        int, // so many of the shapes are in trace_pipe
+	coming:       int, // and so many in the one that is being compiled meanwhile, where that is possible: gpu_js.odin
 	clock:        Clock,
 }
 
@@ -193,19 +199,24 @@ module :: proc(r: ^Renderer, name, code: string) -> wgpu.ShaderModule {
 }
 
 @(private)
-pipeline :: proc(r: ^Renderer, layout: wgpu.BindGroupLayout, m: wgpu.ShaderModule, vs, fs: string, format: wgpu.TextureFormat, blend: ^wgpu.BlendState = nil, topology := wgpu.PrimitiveTopology.TriangleList) -> wgpu.RenderPipeline {
+pipeline :: proc(r: ^Renderer, layout: wgpu.BindGroupLayout, m: wgpu.ShaderModule, vs, fs: string, format: wgpu.TextureFormat, blend: ^wgpu.BlendState = nil, topology := wgpu.PrimitiveTopology.TriangleList, later := false) -> wgpu.RenderPipeline {
 	layout := layout
 	l: wgpu.PipelineLayout
 	if layout != nil do l = wgpu.DeviceCreatePipelineLayout(r.g.device, &{bindGroupLayoutCount = 1, bindGroupLayouts = &layout})
 	defer if l != nil do wgpu.PipelineLayoutRelease(l)
 	color := wgpu.ColorTargetState{format = format, blend = blend, writeMask = wgpu.ColorWriteMaskFlags_All}
-	return wgpu.DeviceCreateRenderPipeline(r.g.device, &{
+	want := wgpu.RenderPipelineDescriptor {
 		layout = l,
 		vertex = {module = m, entryPoint = vs},
 		primitive = {topology = topology},
 		multisample = {count = 1, mask = 0xFFFFFFFF},
 		fragment = &{module = m, entryPoint = fs, targetCount = 1, targets = &color},
-	})
+	}
+	when ODIN_OS == .JS do if later {
+		trace_later(r, &want)
+		return nil
+	}
+	return wgpu.DeviceCreateRenderPipeline(r.g.device, &want)
 }
 
 target :: proc(r: ^Renderer, t: ^Target, w, h: u32, format: wgpu.TextureFormat, usage: wgpu.TextureUsageFlags) {
@@ -223,19 +234,35 @@ target_end :: proc(t: ^Target) {
 // The shapes of this world, if there is one among them that the GPU does not know yet. That compiles the shader anew, which takes a moment:
 // so make shapes when a scene begins. To put more things of shapes that are there already costs nothing.
 renderer_shapes :: proc(r: ^Renderer, w: ^world.World) {
-	fresh := false
-	for &t in w.things do if t.on && !slice.contains(r.shapes[:], t.shape) {
+	for &t in w.things do if t.on && !t.unseen && !slice.contains(r.shapes[:], t.shape) {
 		append(&r.shapes, t.shape)
 		append(&r.bounds, shape.bounds(t.shape))
-		fresh = true
 	}
-	if !fresh && r.trace_pipe != nil do return
-	code := strings.concatenate({COMMON, SOLIDS, shape.wgsl(r.shapes[:], context.temp_allocator), SKY, WATER, TRACE}, context.temp_allocator)
+	if r.known == len(r.shapes) && r.trace_pipe != nil do return
+	when ODIN_OS == .JS do if r.coming != 0 do return // one after the other
+	code := strings.concatenate({COMMON, SOLIDS, shape.wgsl(r.shapes[:], context.temp_allocator), SKY, WATER, own_looks(context.temp_allocator), TRACE}, context.temp_allocator)
 	m := module(r, "trace", code)
 	defer wgpu.ShaderModuleRelease(m)
-	if r.trace_pipe != nil do wgpu.RenderPipelineRelease(r.trace_pipe)
-	r.trace_pipe = pipeline(r, r.trace_layout, m, "whole", "trace", HDR)
-	r.built += 1
+	when ODIN_OS == .JS {
+		r.coming = len(r.shapes)
+		_ = pipeline(r, r.trace_layout, m, "whole", "trace", HDR, later = true)
+	} else {
+		if r.trace_pipe != nil do wgpu.RenderPipelineRelease(r.trace_pipe)
+		r.trace_pipe = pipeline(r, r.trace_layout, m, "whole", "trace", HDR)
+		r.known = len(r.shapes)
+		r.built += 1
+	}
+}
+
+// The looks that materials bring along themselves, as one function that picks among them.
+@(private)
+own_looks :: proc(allocator := context.allocator) -> string {
+	b := strings.builder_make(allocator)
+	for m, i in shape.materials do if m.code != "" do fmt.sbprintfln(&b, "fn own_%d(p: vec3f, n: vec3f, grain: f32, look: vec4f, m0: Material) -> Material {{\n  var m = m0;\n%s\n  return m;\n}}", i, m.code)
+	fmt.sbprintln(&b, "fn own(which: u32, p: vec3f, n: vec3f, grain: f32, look: vec4f, m: Material) -> Material {\n  switch which {")
+	for m, i in shape.materials do if m.code != "" do fmt.sbprintfln(&b, "    case %du: {{ return own_%d(p, n, grain, look, m); }}", i, i)
+	fmt.sbprintln(&b, "    default: { return m; }\n  }\n}")
+	return strings.to_string(b)
 }
 
 @(private)
@@ -262,9 +289,10 @@ resize :: proc(r: ^Renderer, full: [2]u32, scale: f32) {
 render :: proc(r: ^Renderer, w: ^world.World, share: f32, view: wgpu.TextureView, full: [2]u32, care: Care) {
 	q := r.g.queue
 	renderer_shapes(r, w)
-	resize(r, full, care.scale)
+	if r.trace_pipe == nil do return // still being compiled
+	resize(r, full, care.most > 0 ? min(care.scale, math.sqrt(care.most / f32(full.x * full.y))) : care.scale)
 	tree_build(&r.tree, w, r, share)
-	e := world.eye(w.view)
+	e := world.eye(world.view_between(w, share))
 	wide := f32(full.x) / f32(full.y)
 	frame := Frame {
 		eye     = e.at,
@@ -335,6 +363,14 @@ set_words :: proc(r: ^Renderer, w: ^world.World, full: [2]u32) {
 	clear(&r.letters)
 	half := Vec2{f32(full.x), f32(full.y)} / 2
 	for word in w.words {
+		if word.round > 0 {
+			mid, far := Vec2{half.x + word.at.x * half.y, half.y - word.at.y * half.y}, word.round * half.y
+			line := word.line > 0 ? max(word.line * half.y, 1.2) : 0
+			soft := word.soft * half.y
+			reach := far + line * 2 + soft * 2 + 3
+			if len(r.letters) < LETTERS_MOST do append(&r.letters, Letter{box = {mid.x - reach, mid.y - reach, mid.x + reach, mid.y + reach}, color = word.color, round = far, line = line, soft = soft})
+			continue
+		}
 		k := word.size * half.y / 100 // points to a unit of the pen
 		wide: f32
 		last: rune
