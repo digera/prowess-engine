@@ -20,6 +20,17 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PLACES = [process.env.CHROME, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"];
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+// A page without a window still takes hold of the real mouse of whoever sits at the machine, and keeps it in a square that nobody can see. So
+// there the lock is only played: the page is told that it has the mouse, and gets its moves from us anyway.
+const NO_REAL_LOCK = `(() => {
+	let held = null;
+	const now = (what) => { if (held === what) return; held = what; queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange"))); };
+	Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => held });
+	Element.prototype.requestPointerLock = function () { now(this); return Promise.resolve(); };
+	Document.prototype.exitPointerLock = () => now(null);
+	addEventListener("keydown", (e) => { if (e.code === "Escape") now(null); }, true);
+})();`;
+
 async function until(what, ms, ask) {
 	for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) {
 		const got = await ask();
@@ -53,6 +64,10 @@ export async function browse({ site = 8871, tools = 9331, size = [1600, 900], wi
 			pages.push(page);
 			await Promise.all(["Page.enable", "Runtime.enable", "Log.enable"].map((m) => page.send(m)));
 			if (!window) await page.send("Emulation.setDeviceMetricsOverride", { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
+			if (!window) {
+				await page.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // the page thinks that somebody is there
+				await page.send("Page.addScriptToEvaluateOnNewDocument", { source: NO_REAL_LOCK });
+			}
 			if (before) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: before });
 			await page.send("Page.navigate", { url: all.at + url });
 			await page.send("Page.bringToFront"); // else it may not have the mouse for itself

@@ -198,7 +198,11 @@ async function start() {
 		by("play").hidden = !grabs || !ready || over || locked();
 		document.body.classList.toggle("playing", locked());
 	}
+	// The mouse belongs to whoever sits there. It is taken only when he clicks into a page that he sees and is in, and given back as soon as he
+	// is not: a page that nobody sees could still hold it, and he would not know why it does not move.
+	const here = () => document.visibilityState === "visible" && document.hasFocus();
 	async function lock() {
+		if (!here()) return;
 		sound.start();
 		by("play").blur();
 		try {
@@ -251,7 +255,9 @@ async function start() {
 		}
 	});
 	addEventListener("keyup", (e) => { if (game.key(put(e.code), 0)) e.preventDefault(); });
-	addEventListener("blur", () => game.let_go());
+	const leave = () => { if (locked()) document.exitPointerLock(); game.let_go(); };
+	addEventListener("blur", leave);
+	document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); });
 
 	// For the tests in web/test, and for whoever is curious.
 	function told() {

@@ -53,7 +53,6 @@ window :: proc(o: ^Options) {
 	}
 	defer sound.speaker_close(&speaker)
 
-	if s.grabs do _ = sdl.SetWindowRelativeMouseMode(win, true)
 	input: world.Input
 	tapped: bit_set[world.Act;u32] // pressed since the last tick, if only for a moment
 	owed: f32
@@ -90,7 +89,8 @@ window :: proc(o: ^Options) {
 			case .MOUSE_WHEEL: input.zoom += e.wheel.y
 			case .MOUSE_BUTTON_DOWN:
 				if s.grabs && !sdl.GetWindowRelativeMouseMode(win) {
-					_ = sdl.SetWindowRelativeMouseMode(win, true)
+					// the mouse is his who sits there: it is taken when he clicks into a window that he has before him, and never by itself
+					if .INPUT_FOCUS in sdl.GetWindowFlags(win) do _ = sdl.SetWindowRelativeMouseMode(win, true)
 					break
 				}
 				if e.button.button == sdl.BUTTON_LEFT {
@@ -149,6 +149,7 @@ window :: proc(o: ^Options) {
 		render.climb(&ladder, &ren.clock)
 		care := render.CARES[ladder.level]
 		if s.draw != nil do s.draw(w)
+		if s.grabs && !sdl.GetWindowRelativeMouseMode(win) do world.say(w, {0, -0.62}, 0.06, "click to play", mid = true)
 		if numbers {
 			world.say(w, {-f32(iw) / f32(ih) + 0.05, 0.92}, 0.035, "%.1f ms a picture, %.1f on the GPU, %.0f%% of the lines, %d to a point, %d things", dt * 1000, ren.clock.ms, care.scale * 100, care.samples, len(w.things) - len(w.free))
 		}
