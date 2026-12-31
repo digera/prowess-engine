@@ -10,10 +10,12 @@ const asked = new URLSearchParams(location.search);
 const by = (id) => document.getElementById(id);
 const canvas = by("picture");
 let over = false; // something broke that cannot be mended
+let net = null;
 
 function sorry(title, text) {
 	if (over) return;
 	over = true;
+	net?.stop(); // it would go on answering, and the others would wait for a world that stands still
 	document.exitPointerLock?.();
 	for (const id of ["loading", "note", "invite", "play"]) by(id).hidden = true;
 	const box = by("sorry");
@@ -57,13 +59,16 @@ async function start() {
 		if (one.resource?.size > Number.MAX_SAFE_INTEGER) delete one.resource.size;
 		return one;
 	};
-	let net = null;
 	const page = {
 		sorry: (at, size) => {
 			console.error(memory.loadString(at, size));
 			sorry("The picture fell over", "The graphics card did not like what it was given. The browser's console says more.");
 		},
 		send: (peer, sure, at, size) => net?.send(peer, !!sure, memory.loadBytes(at, size).slice()),
+		show: (at, size) => {
+			by("note").textContent = memory.loadString(at, size);
+			by("note").hidden = !size;
+		},
 	};
 	const imports = { ...odin.setupDefaultImports(memory, null, null), wgpu: webgpu.getInterface(), prowess: page };
 	const fetched = fetch("prowess.wasm");
@@ -155,23 +160,20 @@ async function start() {
 
 	async function connect() {
 		const { Net } = await import(wire === "loop" ? "./loop.js" : "./net.js");
-		const say = (text) => {
-			by("note").textContent = text;
-			by("note").hidden = !text;
-			game.note(put(text ?? ""));
-		};
+		if (over) return;
 		const letter = (peer, kind, sure, size) => game.letter(peer, kind, sure ? 1 : 0, size);
 		net = new Net({
 			onRole(role, room, link) {
 				game.role(role, put(room ?? ""));
 				const invite = by("invite");
-				invite.hidden = role !== 1 || !link;
-				invite.onclick = () => copy(link);
+				invite.hidden = role === 2 || !link;
+				invite.textContent = role ? "Copy invite link" : "Start a room of your own";
+				invite.onclick = () => role ? copy(link) : location.assign(link);
 			},
 			onCame: (peer) => letter(peer, 1, true, 0),
 			onLeft: (peer) => letter(peer, 2, true, 0),
 			onWord: (peer, sure, bytes) => { if (bytes.length <= 1100) letter(peer, 0, sure, put(bytes)); },
-			onNote: say,
+			onNote: (text) => game.note(put(text ?? "")), // and from there it comes back to `show`
 		});
 		addEventListener("pagehide", () => net.stop());
 		net.start();

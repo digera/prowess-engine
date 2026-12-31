@@ -127,7 +127,8 @@ Guest_At :: struct {
 }
 
 NOTE_SILENT :: "the host is silent"
-NOTE_OTHER :: "the host plays another version. Load the page again"
+NOTE_OTHER :: "the host plays another version. Load the page again, both of you"
+NOTE_OLD :: "somebody came with another version. Load the page again, both of you"
 
 // The one who carries the letters writes there as well, and each clears away what the other wrote. So it is a copy, and never the constant.
 @(private = "file")
@@ -198,6 +199,7 @@ host_hear :: proc(w: ^world.World, n: ^Net_Game, l: ^world.Letter) {
 	case .Came:
 		if g == nil do _ = guest_new(w, n, l.peer)
 	case .Left:
+		if w.wire.note == NOTE_OLD do note(w, "")
 		if g == nil do return
 		n.hooks.leave(w, g.seat)
 		g^ = {}
@@ -208,6 +210,7 @@ host_hear :: proc(w: ^world.World, n: ^Net_Game, l: ^world.Letter) {
 		hello := !ok && hello_unpack(data)
 		if !ok && !hello {
 			n.bad += 1
+			if other_version(data) && w.wire.note == "" do note(w, NOTE_OLD) // most likely it is the host's page that is still open from before
 			return
 		}
 		// one of the two scenes began from anew, and they still think they know each other
@@ -321,6 +324,7 @@ guest_hear :: proc(w: ^world.World, n: ^Net_Game, l: ^world.Letter, newest: ^Wor
 		newest^ = {}
 	case .Left:
 		n.me = -1
+		newest^ = {} // it may have come in the same tick, and we are nobody in it any more
 		stand_still(w, n)
 	case .Word:
 		if m, ok := welcome_unpack(data); ok {
@@ -337,7 +341,9 @@ guest_hear :: proc(w: ^world.World, n: ^Net_Game, l: ^world.Letter, newest: ^Wor
 			return
 		}
 		n.bad += 1
-		if len(data) > 1 && data[1] != NET_VERSION && w.wire.note == "" do note(w, NOTE_OTHER)
+		if !other_version(data) do return
+		n.lost = n.me < 0 // so he says hello, and the host hears of it
+		if w.wire.note == "" do note(w, NOTE_OTHER)
 	}
 }
 
@@ -660,6 +666,9 @@ is_head :: proc(p: ^Pack, k: Kind) -> bool {
 	kind, version := get_u(p, 1), get_u(p, 1)
 	return !p.bad && kind == u64(k) && version == u64(NET_VERSION)
 }
+// Every letter of every version begins with what it is, and which version wrote it.
+@(private = "file")
+other_version :: proc(data: []u8) -> bool {return len(data) > 1 && data[1] != NET_VERSION}
 @(private = "file")
 whole :: proc(p: Pack) -> bool {return !p.bad && p.at == len(p.data)}
 
