@@ -1,21 +1,31 @@
 // Two real browsers, each with a profile of its own, find each other over the public relays and fight. First .\build.ps1 web or ./build.sh web:
 //
-//   node web/test/brawl.mjs [--seconds=20] [--weather=60,20,5] [--window]
+//   node web/test/brawl.mjs [--seconds=20] [--weather=60,20,5] [--slow=70] [--window] [--site=8871] [--tools=9331]
 //
-// Pictures of both sides go to shots/. It needs the net, and a graphics card.
-import { browse, sleep } from "./browser.mjs";
+// --slow: the host's machine is a weak one, and needs so many ms for each picture.
+// After the fight the host goes, and comes back. Pictures of both sides go to shots/. It needs the net, and a graphics card.
+import { browse, option, sleep } from "./browser.mjs";
 
-const option = (name, other) => (process.argv.find((a) => a.startsWith(`--${name}=`)) ?? `=${other}`).split("=")[1];
 const seconds = Number(option("seconds", 20));
 const weather = option("weather", "");
+const slow = Number(option("slow", 0));
 const window = process.argv.includes("--window");
 let bad = 0;
 const check = (good, text) => { if (!good) bad = 1; console.log(`${good ? "ok   " : "FAIL "} ${text}`); };
 
-const [a, b] = await Promise.all([browse({ site: 8871, tools: 9331, size: [960, 540], window }), browse({ site: 8873, tools: 9333, size: [960, 540], window })]);
+const [a, b] = await Promise.all([browse({ size: [960, 540], window }), browse({ nth: 1, size: [960, 540], window })]);
 try {
 	const query = `?scene=brawl&care=2${weather ? `&weather=${weather}` : ""}`;
-	const host = await a.open(query);
+	const host = await a.open(query, `{ // lose() is what a driver does that falls over
+		const ask = GPUAdapter.prototype.requestDevice;
+		GPUAdapter.prototype.requestDevice = async function (...a) {
+			const d = await ask.apply(this, a);
+			Object.defineProperty(d, "lost", { value: new Promise((r) => { window.lose = () => r({ reason: "unknown", message: "a test" }); }) });
+			return d;
+		};
+		const next = requestAnimationFrame;
+		if (${slow}) window.requestAnimationFrame = (f) => next((now) => { f(now); for (const end = performance.now() + ${slow}; performance.now() < end;); });
+	}`);
 	const [told] = await Promise.all([host.ready(), (async () => { // the guest's browser learns the shader meanwhile
 		const early = await b.open("?scene=brawl&care=2&wire=loop");
 		await early.ready();
@@ -64,6 +74,29 @@ try {
 	check(points[0] === points[1], `points: ${points[0]} at the host, ${points[1]} at the guest`);
 	for (const [i, p] of both.entries()) check(p.errors.length === 0, `${["host", "guest"][i]}: ${p.errors.length} complaints in the console ${p.errors.slice(0, 3).join(" | ")}`);
 	for (const [i, p] of both.entries()) await p.shot(`shots/two_${["host", "guest"][i]}_end.png`);
+
+	// the host's card gives up, he closes the page, and later he opens his own link again
+	const gone = Date.now();
+	const after = () => `${((Date.now() - gone) / 1000).toFixed(1)} s`;
+	await host.ask("lose()");
+	await guest.until("/host is gone/.test(document.getElementById('note').textContent)", 5000);
+	check(true, `the host's page is sorry, and after ${after()} the guest knows that he is gone`);
+	await host.send("Page.close");
+	await guest.until("prowess.told().role === 0 && prowess.probe('kids') >= 3 && prowess.probe('seat') >= 0", 25000);
+	check(await guest.ask("!document.getElementById('invite').hidden"), `after ${after()} he plays with bots and is offered: ${await guest.ask("document.getElementById('invite').textContent")}`);
+	await guest.shot("shots/two_guest_alone.png");
+	const again = await a.open(query + room);
+	await again.ready();
+	await again.until("prowess.told().role !== 0");
+	check((await again.told()).role === 1, "whoever made the room is its host in a new tab, too");
+	await guest.until("prowess.told().role === 2 && prowess.probe('seat') > 0", 40000);
+	check(await guest.ask("document.getElementById('note').hidden && document.getElementById('invite').hidden"), "and the guest is back with him");
+	await again.send("Page.close");
+	await guest.until("!document.getElementById('invite').hidden", 40000);
+	await guest.ask("document.getElementById('invite').click()");
+	await guest.until(`window.prowess?.told().role === 1 && !location.hash.includes("${room.slice(-10)}")`, 30000);
+	check(true, "or he starts a room of his own");
+	check(guest.errors.length === 0, `and of all that his console says nothing ${guest.errors.slice(0, 3).join(" | ")}`);
 } catch (why) {
 	check(false, why.message);
 } finally {

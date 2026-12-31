@@ -10,11 +10,13 @@ WIRED :: "brawl"
 // One end of the wire is world.Wire, the other is web/net.js. In between lie only the box and these few calls.
 wire: world.Wire
 sent, got: int // letters
+shown: string // the note, as the page has it
 
 foreign import page "prowess"
 @(default_calling_convention = "contextless")
 foreign page {
 	send :: proc(peer: u32, sure: b32, data: rawptr, size: i32) ---
+	show :: proc(text: rawptr, size: i32) ---
 }
 
 // After every tick: what came has been read, and what was written goes out.
@@ -26,6 +28,12 @@ carry :: proc() {
 		sent += 1
 	}
 	clear(&wire.outbox)
+	// the page writes the note, and the game does: what stands there in the end is what is shown
+	if wire.note != shown {
+		delete(shown)
+		shown = strings.clone(wire.note)
+		show(raw_data(shown), i32(len(shown)))
+	}
 }
 
 // The room's name lies in the box.

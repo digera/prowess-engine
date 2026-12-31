@@ -5,6 +5,7 @@
 //
 //   --window        a window that one can see, and no headless Chrome
 //   --size=1600x900
+//   --site=8871 --tools=9331   the ports of the site and of DevTools, if somebody else tests on this machine at the same time
 //   CHROME=...      where Chrome is, if it is not found
 //
 // Other scripts can use it, too: import { browse } from "./browser.mjs", and see `shots` below for how. It needs Node 22 and nothing else:
@@ -18,6 +19,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLACES = [process.env.CHROME, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"];
+// What the command line says after --name=. For the other scripts as well.
+export const option = (name, other) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? other;
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // A page without a window still takes hold of the real mouse of whoever sits at the machine, and keeps it in a square that nobody can see. So
@@ -39,8 +42,9 @@ async function until(what, ms, ask) {
 	throw new Error(`waited ${ms / 1000} s in vain for ${what}`);
 }
 
-// Starts the server and Chrome, both with an empty memory. site: where the pages are, tools: the port of DevTools.
-export async function browse({ site = 8871, tools = 9331, size = [1600, 900], window = false, more = [] } = {}) {
+// Starts the server and Chrome, both with an empty memory. nth: 0 for the first browser, 1 for the next, so that each has ports of its own.
+export async function browse({ nth = 0, size = [1600, 900], window = false, more = [] } = {}) {
+	const site = Number(option("site", 8871)) + 2 * nth, tools = Number(option("tools", 9331)) + 2 * nth;
 	const exe = PLACES.find((p) => p && existsSync(p));
 	if (!exe) throw new Error("there is no Chrome here. Say where it is: CHROME=...");
 	const server = spawn(process.execPath, [join(HERE, "../serve.mjs"), String(site)], { stdio: ["ignore", "ignore", "inherit"] });
@@ -244,6 +248,7 @@ async function checks(chrome, size) {
 		return `begins with the first press, ${rate} samples in a second, at most ${loud.toFixed(2)} loud without a gap; M mutes`;
 	});
 	await check("hidden", async () => {
+		await page.send("Emulation.setFocusEmulationEnabled", { enabled: false }); // or it is never hidden
 		const other = await chrome.open("beat.js"); // anything, in front of it
 		await other.front();
 		await page.until("document.hidden");
@@ -324,7 +329,7 @@ async function checks(chrome, size) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	const words = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-	const size = process.argv.find((a) => a.startsWith("--size="))?.slice(7).split("x").map(Number) ?? [1600, 900];
+	const size = option("size", "1600x900").split("x").map(Number);
 	const chrome = await browse({ window: process.argv.includes("--window"), size });
 	let bad = 0;
 	try {

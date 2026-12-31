@@ -78,8 +78,9 @@ step :: proc "c" (seconds: f32, look: b32) -> b32 {
 	defer clear(&w.words)
 	if ren.trace_pipe == nil do return false
 	alone := w.wire == nil || w.wire.role == .Alone // who plays with others cannot make time go slowly
-	// after a stall the game goes on from there and does not run after the time that was lost
-	owed += min(seconds, 0.05) * (alone && .Slow in input.held ? 0.2 : 1)
+	// After a stall the game goes on from there and does not run after the time that was lost. But with others it does: their clocks went on,
+	// and to them a host who loses time is one who pulls them back
+	owed += min(seconds, alone ? 0.05 : 0.5) * (alone && .Slow in input.held ? 0.2 : 1)
 	for owed >= world.DT {
 		owed -= world.DT
 		this := input

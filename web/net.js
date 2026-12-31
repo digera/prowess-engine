@@ -30,7 +30,8 @@ const OFFER_FRESH = 45e3 // ms: its addresses are not true for ever, a router fo
 const JOIN = 12000 // ms from the answer until both channels are open, else it was nothing
 const AGAIN = 2000 // ms: an offer that comes again within that is on its way through another relay, and not a question
 const TRYING = 12 // guests at once who have been answered and are not there yet
-const MINE = "prowess.host" // in sessionStorage: the room this tab is the host of
+const MINE = "prowess.host" // in localStorage: the rooms that were made in this browser, the last one first
+const MINE_MOST = 8
 
 export class Net {
 	constructor({ onRole, onCame, onLeft, onWord, onNote }) {
@@ -55,11 +56,11 @@ export class Net {
 
 		const given = new URLSearchParams(location.hash.slice(1)).get("room")
 		this.room = given === null ? makeCode() : readCode(given)
-		if (!this.room) return this.#alone(`this link is not whole: a room has ${CODE} signs. Ask for it again`)
+		if (!this.room) return this.#alone(`this link is not whole: a room has ${CODE} signs. Ask for it again`, true)
 		if (!globalThis.crypto?.subtle) return this.#alone("this page has to come over https, or there is no playing together")
 		if (!globalThis.RTCPeerConnection) return this.#alone("this browser has no WebRTC, so there is no playing together")
 
-		const host = given === null || remembered() === this.room
+		const host = given === null || remembered().includes(this.room)
 		if (host && (await this.#only())) {
 			this.role = HOST
 			remember(this.room)
@@ -131,13 +132,16 @@ export class Net {
 		this.onNote(text)
 	}
 
-	#alone(why) {
-		this.onRole(ALONE, "", "")
+	// He plays by himself. room: the link goes to a new room, if that would be of any use.
+	#alone(why, room) {
+		const own = new URL(location.href)
+		own.hash = ""
+		this.onRole(ALONE, "", room ? own.href : "")
 		this.#note(why)
 	}
 
-	// A tab that is duplicated takes along what it remembers, and then there would be two hosts. The first one has the lock. Of a page that
-	// is loaded again the old one may still be letting go of it.
+	// Whoever opens his own link in a second tab would be a second host. The first one has the lock. Of a page that is loaded again the old
+	// one may still be letting go of it.
 	#only() {
 		if (!navigator.locks) return true
 		return new Promise((done) => {
@@ -273,7 +277,7 @@ export class Net {
 			this.#drop()
 			return this.relays.close()
 		}
-		if (waited > HOPE - 500 && !this.full) this.#note(this.#why())
+		if (waited > HOPE - 500 && !this.full) this.#alone(this.#why(), true) // he goes on looking meanwhile
 		// a little by chance, or all guests of a host who loads his page again would ask in one moment
 		const wait = this.full ? ASKS_FULL : ASKS[Math.min(this.asked++, ASKS.length - 1)]
 		this.next = setTimeout(() => this.#ask(), wait * (0.9 + Math.random() * 0.2))
@@ -314,8 +318,7 @@ export class Net {
 	async #answered(m) {
 		const line = this.line
 		if (m.kind === "full") {
-			this.full = true
-			this.#note("the island is full. As soon as somebody leaves there is room for you")
+			this.#isFull()
 		} else if (!line || m.offer !== this.offer) return
 		else if (m.kind === "ways") line.more(m.ways)
 		else if (m.kind === "answer" && !this.joining && typeof m.sdp === "string") {
@@ -341,6 +344,7 @@ export class Net {
 		this.joining = false
 		this.relays.close()
 		this.lines.set(1, this.line)
+		this.onRole(GUEST, this.room, this.link) // he may have played by himself until now
 		this.#note("")
 		this.onCame(1)
 	}
@@ -358,9 +362,12 @@ export class Net {
 			clearTimeout(this.next)
 			this.next = setTimeout(() => this.#ask(), 1000)
 		}
-		if (why !== "full") return
+		if (why === "full") this.#isFull()
+	}
+
+	#isFull() {
 		this.full = true
-		this.#note("the island is full. As soon as somebody leaves there is room for you")
+		this.#alone("the island is full. As soon as somebody leaves there is room for you", true)
 	}
 
 	#why() {
@@ -371,17 +378,18 @@ export class Net {
 	}
 }
 
-// A browser may forbid it. Then a host who loads his page again is a guest in his own room, and that is all.
+// A link that was sent to friends is good for as long as its maker comes back to it. A browser may forbid it. Then a host who loads his page
+// again is a guest in his own room, and that is all.
 function remembered() {
 	try {
-		return sessionStorage.getItem(MINE)
+		return (localStorage.getItem(MINE) ?? "").split(" ")
 	} catch {
-		return null
+		return []
 	}
 }
 function remember(room) {
 	try {
-		sessionStorage.setItem(MINE, room)
+		localStorage.setItem(MINE, [room, ...remembered().filter((r) => r !== room)].slice(0, MINE_MOST).join(" "))
 	} catch {}
 }
 

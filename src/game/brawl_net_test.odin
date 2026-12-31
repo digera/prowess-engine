@@ -442,10 +442,33 @@ people_come_and_go_and_come_back :: proc(t: ^testing.T) {
 	testing.expect(t, guest.wire.note == NOTE_SILENT)
 	some(&net, 60)
 	testing.expect(t, guest.wire.note == "")
-	append(&guest.wire.inbox, world.Letter{peer = world.HOST, kind = .Left})
+	// he leaves, and his last word comes in the same tick
+	last := world.Letter{peer = world.HOST}
+	last.size = len(world_pack(last.data[:], {tick = host.w.tick + 9}))
+	append(&guest.wire.inbox, last, world.Letter{peer = world.HOST, kind = .Left})
 	append(&host.wire.inbox, world.Letter{peer = 1, kind = .Left})
 	tick(guest)
 	tick(host)
 	people, idle = kids(host)
 	testing.expect(t, people == 1 && idle == 2 && guest.n.me == -1)
+}
+
+// A page that is still open from before, and one that was loaded after the letters have changed: both have to hear of it.
+@(test)
+two_versions_say_so :: proc(t: ^testing.T) {
+	fakes_begin()
+	defer fakes_end()
+	net: Net_Of
+	defer delete(net.air)
+	host, guest := fakes[0], fakes[1]
+	meet()
+	for _ in 0 ..< 200 {
+		for f in fakes do for &l in f.wire.outbox do l.data[1] += 1 // which version wrote it
+		step(&net, {})
+	}
+	testing.expect(t, guest.n.me == -1 && guest.wire.note == NOTE_OTHER)
+	testing.expect(t, host.wire.note == NOTE_OLD)
+	append(&host.wire.inbox, world.Letter{peer = 1, kind = .Left})
+	tick(host)
+	testing.expect(t, host.wire.note == "")
 }
