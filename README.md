@@ -46,7 +46,7 @@ than water, silver is not, and the ship stays upright because there is iron in h
 
 ![A small ship on a big sea, with a barrel, a crate and a buoy](docs/ocean.jpg)
 
-`--scene=blank` is a floor and one thing: [src/game/blank.odin](src/game/blank.odin), 29 lines. **Copy it to begin a game.**
+`--scene=blank` is a floor and one thing: [src/game/blank.odin](src/game/blank.odin), 22 lines. **Copy it to begin a game.**
 
 ## One shape, four answers
 
