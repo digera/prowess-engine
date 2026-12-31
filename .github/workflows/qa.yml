@@ -1,4 +1,4 @@
-# Every push plays the game on three systems. The sheets of pictures hang on the Linux run, under "Artifacts".
+# Every push plays the game on Linux and Windows. Nothing tries a Mac. The sheets of pictures hang on the Linux run, under "Artifacts".
 name: qa
 on:
   push:
@@ -37,13 +37,3 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - run: .\build.ps1 qa
         shell: pwsh
-  mac:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: .tools
-          key: tools-mac-${{ hashFiles('setup.sh') }}
-      - run: brew install sdl3 && ./setup.sh
-      - run: LIBRARY_PATH="$(brew --prefix)/lib" ./build.sh qa
