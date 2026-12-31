@@ -14,6 +14,7 @@ keys := [world.Act][2]string {
 	.Back  = {"KeyS", "ArrowDown"},
 	.Jump  = {"Space", ""},
 	.Use   = {"KeyE", ""},
+	.Bots  = {"KeyB", ""},
 }
 
 LOOK :: f32(0.005) // radians a point the mouse is dragged

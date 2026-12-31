@@ -199,6 +199,7 @@ brawl_begin :: proc(w: ^world.World) {
 	kid_make()
 	w.hand.off = true
 	brawl = {me = -1, me_was = -1, crown = -1, true_ = true, lean = {0, 1, 0}, quick = 1, quick_at = -999, role = role_of(w)}
+	net_game.no_bots = false
 	net_begin(&net_game, NET_HOOKS, brawl.role)
 	brawl.loose = island_put(w)
 	w.view = {at = {0, 3.2, 0}, yaw = 0.5, pitch = 0.25, far = 11, fov = 0.9}
@@ -216,7 +217,7 @@ seats_fill :: proc(w: ^world.World) {
 	brawl.true_ = brawl.role != .Guest
 	if !brawl.true_ do return
 	brawl.me = seat_join(w, 0, false)
-	for _ in 0 ..< 2 do _ = seat_join(w, free_hue(), true)
+	bots(w, &net_game)
 }
 
 // Who we are to the others is often only known when the scene has long begun. Whoever turns out to be the host goes on with the game he has;
@@ -412,6 +413,12 @@ brawl_tick :: proc(w: ^world.World) {
 	if !alone() do b.practice = false // somebody has come in the middle of it: the one who held still is a bot like all others from now on
 	eyes()
 	if world.pressed(w, .Reset) && alone() do practice(w, !b.practice)
+	if world.pressed(w, .Bots) && b.true_ {
+		net_game.no_bots = b.practice || !net_game.no_bots
+		b.practice = false
+		bots(w, &net_game)
+		pop_up({text = net_game.no_bots ? "no more bots" : "bots are back", mine = true, size = 0.07, color = {1, 1, 1, 0.9}})
+	}
 	look_about(w)
 	for &k in b.kids do if k.on && !k.bot && !k.awake do k.awake, k.safe = k.wants.held != {} || k.wants.cursor != {}, SAFE_NEW
 	if b.me >= 0 && b.kids[b.me].awake do b.played += world.DT
@@ -445,7 +452,7 @@ practice :: proc(w: ^world.World, on: bool) {
 	for &k in b.kids do k.score, k.sore = 0, 0
 	if b.me < 0 do return
 	if !on {
-		for _ in 0 ..< 2 do _ = seat_join(w, free_hue(), true)
+		bots(w, &net_game)
 		return
 	}
 	n := seat_join(w, free_hue(), true)
@@ -918,6 +925,6 @@ brawl_draw :: proc(w: ^world.World) {
 	if b.kids[b.me].mode == .Wet do world.say(w, {0, -0.30}, 0.045, "back in a moment", color = {1, 1, 1, 0.8}, mid = true)
 	if fade := 1 - clamp(b.played - 12, 0, 1); fade > 0 {
 		world.say(w, {0, -0.80}, 0.036, "flip the mouse to swing     hold the button to reach out", color = {1, 1, 1, 0.9 * fade}, mid = true)
-		world.say(w, {0, -0.88}, 0.030, alone() ? "W A S D to walk     Space to jump     E to tease     R to practise" : "W A S D to walk     Space to jump     E to tease", color = {1, 1, 1, 0.75 * fade}, mid = true)
+		world.say(w, {0, -0.88}, 0.030, alone() ? "W A S D to walk     Space to jump     E to tease     B bots or none     R to practise" : b.true_ ? "W A S D to walk     Space to jump     E to tease     B bots or none" : "W A S D to walk     Space to jump     E to tease", color = {1, 1, 1, 0.75 * fade}, mid = true)
 	}
 }

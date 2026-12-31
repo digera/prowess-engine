@@ -26,6 +26,7 @@ Act :: enum u32 {
 	Back,
 	Jump,
 	Use,
+	Bots, // with them, or without
 }
 
 down :: proc(w: ^World, a: Act) -> bool {return a in w.input.held}

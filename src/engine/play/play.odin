@@ -19,7 +19,7 @@ HELP :: `A play, line by line. # begins a remark. T is a time: 90 is ticks, 1.5s
   wait T
   aim WHAT [over T]       bring the cursor onto a thing: ball, or ball:3 for one of many; near ball for the one closest to the eye that
                           is in sight; at X Y Z for a place in the world; or X Y for one in the picture, the middle is 0 0, the top 0 1
-  hold ACT, let ACT       grab more reset slow left right forth back jump use
+  hold ACT, let ACT       grab more reset slow left right forth back jump use bots
   tap ACT                 both, with a tick between
   drag X Y over T         the cursor, by so much
   turn X Y over T         the view, in degrees
@@ -188,7 +188,7 @@ do_line :: proc(p: ^Player, r: ^Report, words: []string) -> (why: string) {
 	}
 	act :: proc(rest: []string) -> (a: world.Act, ok: bool) {
 		if len(rest) != 1 do return
-		for name, v in ([world.Act]string{.Grab = "grab", .More = "more", .Reset = "reset", .Slow = "slow", .Left = "left", .Right = "right", .Forth = "forth", .Back = "back", .Jump = "jump", .Use = "use"}) {
+		for name, v in ([world.Act]string{.Grab = "grab", .More = "more", .Reset = "reset", .Slow = "slow", .Left = "left", .Right = "right", .Forth = "forth", .Back = "back", .Jump = "jump", .Use = "use", .Bots = "bots"}) {
 			if name == rest[0] do return v, true
 		}
 		return
@@ -241,7 +241,7 @@ do_line :: proc(p: ^Player, r: ^Report, words: []string) -> (why: string) {
 		p.aims = id
 	case "hold", "let", "tap":
 		a, ok := act(rest)
-		if !ok do return "grab more reset slow left right forth back jump use: one of these"
+		if !ok do return "grab more reset slow left right forth back jump use bots: one of these"
 		if words[0] == "let" do p.input.held -= {a}
 		else do p.input.held += {a}
 		tick(p)

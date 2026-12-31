@@ -26,6 +26,7 @@ keys := [world.Act][2]sdl.Scancode {
 	.Back  = {.S, .DOWN},
 	.Jump  = {.SPACE, .UNKNOWN},
 	.Use   = {.E, .UNKNOWN},
+	.Bots  = {.B, .UNKNOWN},
 }
 
 LOOK :: f32(0.005) // radians a point the mouse is dragged

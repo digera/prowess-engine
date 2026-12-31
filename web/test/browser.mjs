@@ -48,8 +48,8 @@ export async function browse({ nth = 0, size = [1600, 900], window = false, more
 	const site = Number(option("site", 8871)) + 2 * nth, tools = Number(option("tools", 9331)) + 2 * nth;
 	const exe = PLACES.find((p) => p && existsSync(p));
 	if (!exe) throw new Error("there is no Chrome here. Say where it is: CHROME=...");
-	const server = spawn(process.execPath, [join(HERE, "../serve.mjs"), String(site)], { stdio: ["ignore", "ignore", "inherit"] });
 	const profile = await mkdtemp(join(process.env.PROWESS_TMP ?? tmpdir(), "prowess-chrome-"));
+	const server = spawn(process.execPath, [join(HERE, "../serve.mjs"), String(site)], { stdio: ["ignore", "ignore", "inherit"] });
 	const chrome = spawn(exe, [`--remote-debugging-port=${tools}`, `--user-data-dir=${profile}`, `--window-size=${size}`, "--no-first-run", "--no-default-browser-check", "--mute-audio", "--force-device-scale-factor=1", ...(window ? [] : ["--headless=new"]), ...more, "about:blank"], { stdio: "ignore" });
 	// whatever becomes of the script, nothing of it stays behind
 	const kill = () => { chrome.kill(); server.kill(); };

@@ -88,6 +88,7 @@ Net_Game :: struct {
 	hooks:  Net_Hooks,
 	role:   world.Role, // what it was a tick ago
 	bad:    int, // letters that were none. For the curious
+	no_bots: bool, // the host wants to be alone with his guests
 	// of a host
 	guests: [SEATS - 1]Guest_At,
 	// of a guest
@@ -185,7 +186,7 @@ net_tell :: proc(w: ^world.World, n: ^Net_Game) {
 
 // From anew, in a scene that has just begun.
 net_begin :: proc(n: ^Net_Game, hooks: Net_Hooks, role: world.Role = .Alone) {
-	n^ = {hooks = hooks, role = role, me = -1}
+	n^ = {hooks = hooks, role = role, me = -1, no_bots = n.no_bots}
 	for &p in n.past do p.tick = -1
 }
 
@@ -289,18 +290,18 @@ host_world :: proc(w: ^world.World, n: ^Net_Game) -> (l: World_Letter) {
 	return
 }
 
-// Bots fill up, and go when people come.
-@(private = "file")
+// Bots fill up, and go when people come. Or all of them go, if the host wants none.
 bots :: proc(w: ^world.World, n: ^Net_Game) {
 	count, last := 0, -1
 	for i in 0 ..< SEATS do if s := n.hooks.get(w, i); s.on {
 		count += 1
 		if s.bot do last = i
 	}
-	if count > NET_KIDS && last >= 0 {
+	least := n.no_bots ? 0 : NET_KIDS
+	if count > least && last >= 0 {
 		n.hooks.leave(w, last)
 		bots(w, n)
-	} else if count < NET_KIDS && n.hooks.join(w, hue_free(w, n), true) >= 0 do bots(w, n)
+	} else if count < least && n.hooks.join(w, hue_free(w, n), true) >= 0 do bots(w, n)
 }
 
 @(private = "file")
