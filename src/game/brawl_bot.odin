@@ -81,7 +81,7 @@ bot_think :: proc(w: ^world.World, i: int) {
 		b.think = world.chance(w, 0.5, 1.1)
 		b.foe = -1
 		least := f32(99)
-		for &o, n in brawl.kids do if o.on && n != i && (o.mode == .Up || o.mode == .Dizzy) {
+		for &o, n in brawl.kids do if o.on && n != i && o.mode == .Up && o.safe <= 0 {
 			d := s.length(world.get(w, o.body_id).at - t.at) + world.chance(w, 0, 1.5)
 			d -= 0.28 * min(o.hurt, 12) + (o.bot ? 0 : 0.8) // whoever had it easy for long, and people before bots
 			if d < least do b.foe, least = n, d
@@ -94,6 +94,7 @@ bot_think :: proc(w: ^world.World, i: int) {
 	d := -t.at
 	seen := b.foe >= 0 && brawl.kids[b.foe].on && brawl.kids[b.foe].mode != .Wet && brawl.kids[b.foe].mode != .Falling
 	if seen do d = world.get(w, brawl.kids[b.foe].body_id).at - t.at
+	spared := seen && (brawl.kids[b.foe].mode != .Up || brawl.kids[b.foe].safe > 0) // he lies there, or has only just got up: that is no fun
 	d.y = 0
 	far := s.length(d)
 	out := math.sqrt(t.at.x * t.at.x + t.at.z * t.at.z)
@@ -108,8 +109,8 @@ bot_think :: proc(w: ^world.World, i: int) {
 	step := far > 0.05 ? d / max(far, 0.05) : {}
 	walk: world.Vec3
 	if !seen do walk = out > 1.2 ? step : {}
-	else if far > BOT_NEAR do walk = step
-	else if far < 0.8 do walk = -step
+	else if far > (spared ? 2.2 : BOT_NEAR) do walk = step
+	else if far < (spared ? 1.8 : 0.8) do walk = -step
 	if seen && far < 3 do walk += world.Vec3{-step.z, 0, step.x} * b.round * 0.7
 	if out > BOT_EDGE && !b.rash {
 		home := world.Vec3{-t.at.x, 0, -t.at.z} / out
@@ -128,7 +129,7 @@ bot_think :: proc(w: ^world.World, i: int) {
 	switch b.doing {
 	case .Walk:
 		a.cursor *= 1 - 5 * DT
-		if seen && far < 1.9 && b.left <= 0 {
+		if seen && !spared && far < 1.9 && b.left <= 0 {
 			b.doing = .Wind
 			b.last = world.chance(w, 0.28, 0.6)
 			b.left = b.last
@@ -149,7 +150,7 @@ bot_think :: proc(w: ^world.World, i: int) {
 		a.cursor = b.from + (b.to - b.from) * clamp(1 - b.left / b.last, 0, 1)
 		if b.left <= -0.18 { // and he follows through
 			b.doing = .Rest
-			b.left = world.chance(w, 0.35, 1.0)
+			b.left = world.chance(w, 0.5, 1.3)
 			b.tease = world.chance(w) < 0.6
 		}
 	case .Rest:

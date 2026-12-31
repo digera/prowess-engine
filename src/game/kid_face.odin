@@ -48,6 +48,7 @@ Kid_Memory :: struct {
 	air:      f32, // 0 on the ground, 1 off it
 	fall:     f32, // m/s down, the last time he was in the air
 	squash:   Kid_Spring, // m, of his hips when he lands
+	slope:    world.Vec3, // up from the ground he stands on, in the frame of his body
 	// what he does with his arms
 	reach:    world.Vec3, // where his right hand was, in the frame of his body
 	swing:    f32, // 0..1, how hard he swings what he holds

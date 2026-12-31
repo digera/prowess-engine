@@ -1,4 +1,4 @@
-# One blow is fun, the fourth is one too many: each sends him farther, until he is in the sea. That is a point.
+# One blow is fun, the fourth or the fifth is one too many: each sends him farther, until he is in the sea. That is a point.
 scene brawl
 tap reset
 wait 1s
@@ -22,6 +22,13 @@ drag 0 0.28 over 0.25s
 wait 0.2s
 drag 0 -0.56 over 0.07s
 wait 0.3s
+look
+drag 0 0.28 over 0.2s
+wait 3s
+drag 0 0.28 over 0.25s
+wait 0.2s
+drag 0 -0.56 over 0.07s
+wait 0.6s
 look
 drag 0 0.28 over 0.2s
 wait 3s

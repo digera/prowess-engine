@@ -1,0 +1,55 @@
+# A hearty flick goes far past the rim, and still strikes who stands straight ahead: it is for the cudgel, and hardly turns the view. Who pushes on
+# wants to turn round, and does.
+scene brawl
+tap reset
+wait 1.5s
+# the button alone is no blow, only a nudge
+hold grab
+wait 0.8s
+expect blows = 0
+let grab
+tap reset
+tap reset
+wait 1s
+drag -2.5 0 over 0.12s
+expect yaw < 0.25
+until blows = 1 within 0.4s
+look flicked
+drag 2.5 0 over 0.3s
+wait 3s
+# chops that end where they began leave the view where it was
+drag 0 0.35 over 0.2s
+drag 0 -1.2 over 0.08s
+wait 0.1s
+drag 0 0.85 over 0.2s
+wait 0.3s
+drag 0 0.35 over 0.2s
+drag 0 -1.2 over 0.08s
+wait 0.1s
+drag 0 0.85 over 0.2s
+wait 0.3s
+drag 0 0.35 over 0.2s
+drag 0 -1.2 over 0.08s
+wait 0.1s
+drag 0 0.85 over 0.2s
+expect pitch < 0.2
+expect pitch > -0.2
+look level
+# he is only at arm's length from his fist, and there is a sleeve all the way
+expect apart < 0.02
+wait 1.5s
+tap reset
+tap reset
+wait 0.5s
+expect yaw = 0
+drag 4 0 over 0.4s
+expect yaw < -1.6
+look turned round
+# the wheel says how far the hand goes with the mouse
+tap reset
+tap reset
+wait 0.5s
+zoom -8
+drag 0.4 0 over 0.3s
+expect cursor_x > 0.17
+expect cursor_x < 0.21

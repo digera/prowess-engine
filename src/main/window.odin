@@ -151,7 +151,7 @@ window :: proc(o: ^Options) {
 		if s.draw != nil do s.draw(w)
 		if s.grabs && !sdl.GetWindowRelativeMouseMode(win) do world.say(w, {0, -0.62}, 0.06, "click to play", mid = true)
 		if numbers {
-			world.say(w, {-f32(iw) / f32(ih) + 0.05, 0.92}, 0.035, "%.1f ms a picture, %.1f on the GPU, %.0f%% of the lines, %d to a point, %d things", dt * 1000, ren.clock.ms, care.scale * 100, care.samples, len(w.things) - len(w.free))
+			world.say(w, {-f32(iw) / f32(ih) + 0.05, 0.92}, 0.035, "%.1f ms a picture, %.1f on the GPU, %.0f%% of the lines, %d to a point, %d things", dt * 1000, ren.clock.ms, f32(ren.light.h) / f32(ih) * 100, care.samples, len(w.things) - len(w.free))
 		}
 		if note != "" && time.tick_diff(now, note_until) > 0 do world.say(w, {0, 0.86}, 0.045, "%s", note, mid = true)
 		tex := render.gpu_acquire(&gpu)

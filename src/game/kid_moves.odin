@@ -359,7 +359,8 @@ kid_wet :: proc(d: ^Doll, k: Kid_Look) -> (r: Kid_Rig) {
 	for i in 0 ..< 2 {
 		side: f32 = i == 0 ? -1 : 1
 		w := t * 12 + f32(i) * 2.2
-		r.hand[i] = {side * (0.30 + 0.13 * math.sin(w)), SHOULDER_Y + 0.38 + 0.07 * math.cos(w), -0.08 + 0.12 * math.cos(w * 0.7)}
+		r.hand[i] = {side * (0.42 + 0.12 * math.sin(w)), SHOULDER_Y + 0.42 + 0.06 * math.cos(w), -0.04 + 0.10 * math.cos(w * 0.7)} // beside his head, not in his face
+		if k.own do r.hand[i] += {0, -0.14, -0.40} // where he sees them
 		w = t * 9 + f32(i) * math.PI
 		r.foot[i] = {side * 0.13, KID_ANKLE + 0.09 + 0.08 * math.sin(w), 0.15 * math.cos(w)}
 	}
@@ -404,6 +405,9 @@ joint :: proc(a, b: world.Vec3, bone: f32, bend: world.Vec3) -> world.Vec3 {
 	return (a + b) / 2 + linalg.normalize0(way) * math.sqrt(max(bone * bone - l2 / 4, 0))
 }
 
+@(private = "file")
+SLEEVE_MOST :: f32(1.2) // m: so long can his right arm grow. The handle is never farther from his shoulder as long as he holds it
+
 // All his pieces, where his joints say.
 @(private)
 kid_hang :: proc(w: ^world.World, d: ^Doll, k: Kid_Look, r: Kid_Rig) {
@@ -424,16 +428,27 @@ kid_hang :: proc(w: ^world.World, d: ^Doll, k: Kid_Look, r: Kid_Rig) {
 		r.chest.x *= 0.3
 	}
 
+	// The ground slopes: each boot stands as high as it is there, and flat on it
+	slope := s.unturn(k.rot, k.up)
+	d.slope = d.far ? slope : d.slope + (slope - d.slope) * 0.25
+	flat := (1 - d.air) * (1 - r.limp)
+	slope = linalg.lerp(world.Vec3{0, 1, 0}, d.slope, flat)
+	slope.y = max(slope.y, 0.6)
+	slope = linalg.normalize(slope)
+	for &f in r.foot do f.y += KID_R * flat * (1 - 1 / slope.y) - (slope.x * f.x + slope.z * f.z) / slope.y
+	sloped := linalg.quaternion_between_two_vector3_f32({0, 1, 0}, slope)
+
 	// ---- Hips, chest and coat
 	hips, chest := kid_turned(r.hips), kid_turned(r.chest)
 	neck := r.hip + s.rotate(chest, {0, KID_SPINE + r.spine, 0}) // where it begins
 	if k.own do neck.z += 0.05
 	kid_place(w, d, k, .Chest, neck - s.rotate(chest, {0, KID_SPINE, 0}), chest)
-	for i in 0 ..< 2 { // each half of it goes out of the way of a leg, and falls back
+	for i in 0 ..< 2 { // each half of it goes out of the way of a leg, and falls back. The thigh lifts it, and that goes ahead of the leg
 		leg := s.unturn(hips, r.foot[i] - r.hip)
+		thigh := joint({}, leg, KID_LEG, {0, 0, -1})
 		o := &d.skirt[i]
-		kid_spring(o, clamp(0.75 * math.atan2(-leg.z, max(-leg.y, 0.12)) - d.push.z * 0.010, -0.6, 0.9), 4.2, 0.26)
-		o.x = clamp(o.x, -0.7, 1.1)
+		kid_spring(o, clamp(max(0.75 * math.atan2(-leg.z, max(-leg.y, 0.12)), math.atan2(-thigh.z, max(-thigh.y, 0.03)) - 0.15) - d.push.z * 0.010, -0.6, 1.3), 5.5, 0.32)
+		o.x = clamp(o.x, -0.7, 1.4)
 		aside := clamp((i == 0 ? -1 : 1) * leg.x - 0.10, 0, 0.25) * 1.2
 		q := hips * kid_turned({-o.x, 0, (i == 0 ? 1 : -1) * aside})
 		kid_place(w, d, k, i == 0 ? .Skirt_L : .Skirt_R, r.hip + s.rotate(hips, {0, r.skirt, 0}), q)
@@ -455,7 +470,7 @@ kid_hang :: proc(w: ^world.World, d: ^Doll, k: Kid_Look, r: Kid_Rig) {
 		if !holds do hand = over(k, hand, floor + 0.05)
 		arm := hand - shoulder
 		far := s.length(arm)
-		most := KID_ARM * 2 * (holds ? 1.6 : 1.04)
+		most := holds ? SLEEVE_MOST : KID_ARM * 2 * 1.04
 		wrist := hand
 		if far > most {
 			wrist = shoulder + arm * (most / far)
@@ -466,9 +481,13 @@ kid_hang :: proc(w: ^world.World, d: ^Doll, k: Kid_Look, r: Kid_Rig) {
 		if hand.y > shoulder.y + 0.1 do bend = {side * 0.9, -0.3, 0.2}
 		elbow := joint(shoulder, wrist, bone, s.rotate(chest, bend))
 		elbows[i] = elbow
-		big := clamp(bone / KID_ARM, 1, 1.35)
+		big := clamp(bone / KID_ARM, 1, k.own ? 1 : 1.15)
 		upper, fore := elbow - shoulder, wrist - elbow
 		kid_place(w, d, k, i == 0 ? .Upper_L : .Upper_R, shoulder, kid_aim(upper, {0, 0, 1}), size = big)
+		if i == 1 { // what is still missing, about his elbow
+			way := linalg.normalize(arm)
+			kid_place(w, d, k, .Sleeve_R, elbow - way * KID_ARM * big / 2, kid_aim(way, {0, 0, 1}), bone > KID_ARM * big + 0.01, big)
+		}
 		// from the hand back, so that a cuff is always at it
 		kid_place(w, d, k, i == 0 ? .Fore_L : .Fore_R, wrist - linalg.normalize(fore) * KID_ARM * big, kid_aim(fore, {0, 0, 1}), size = big)
 		if i == 0 {
@@ -509,7 +528,7 @@ kid_hang :: proc(w: ^world.World, d: ^Doll, k: Kid_Look, r: Kid_Rig) {
 		knee := joint(hip, foot, bone, ahead + {side * 0.10, 0, 0})
 		kid_place(w, d, k, i == 0 ? .Thigh_L : .Thigh_R, hip, kid_aim(knee - hip, -ahead))
 		kid_place(w, d, k, i == 0 ? .Shin_L : .Shin_R, knee, kid_aim(foot - knee, -ahead))
-		stands := kid_turned({-r.toe[i], -side * r.out[i], 0})
+		stands := sloped * kid_turned({-r.toe[i], -side * r.out[i], 0})
 		hangs := kid_aim(knee - foot, -ahead) * kid_turned({-r.toe[i], 0, 0})
 		boot := linalg.quaternion_slerp_f32(stands, hangs, clamp(limp + 0.5 * d.air, 0, 1))
 		kid_place(w, d, k, i == 0 ? .Boot_L : .Boot_R, foot, boot)
