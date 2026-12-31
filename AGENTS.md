@@ -12,6 +12,10 @@ Read this first. It is short because it is true for all of the code; the rest is
     bin/prowess qa NAME --pics            a play as one sheet of pictures in shots/. Look at it
     bin/prowess shot --scene=X --at=240   one picture. --view=YAW,PITCH,FAR to look from elsewhere
 
+    ./build.sh web                        the site, into bin/web. node web/serve.mjs 8000 serves it
+    node web/test/browser.mjs             plays it in a real Chrome. `shot SCENE` takes a picture, and tells how long the shader compiled
+    node web/test/brawl.mjs               two browsers find each other over the relays, and fight
+
 `bin/prowess help play` lists every word a play has. There is no GPU needed: Mesa's lavapipe draws all of it on the processor.
 
 **A change is done when a play shows it.** New behaviour gets a play in `plays/`. A bug gets a play that fails, and then the fix. If somebody
@@ -45,13 +49,15 @@ hands you a `.prowess` file, it is their session: `bin/prowess replay FILE --at=
 | `src/engine/play/` | the language of the plays |
 | `src/engine/agree/` | measures whether picture, game and Box3D mean the same shape |
 | `src/main/` | the window, the keys, the command line |
+| `src/web/` | the same for a page. It is called by `web/main.js` |
+| `web/` | the page, its sound, and how machines find each other: `net.js`. `worker/` and `wrangler.toml` put it at Cloudflare |
 
-Imports go one way: `shape`, `sea` < `world` < `render`, `sound` < `play`, `agree` < `game` < `main`. The engine never imports the game.
+Imports go one way: `shape`, `sea` < `world` < `render`, `sound` < `play`, `agree` < `game` < `main`, `web`. The engine never imports the game.
 
 ## Many at once
 
 Give each scene and each kind of thing a file of its own, and its own plays: then two agents seldom touch the same lines. The files that
-everybody touches are `game.odin` (one line a scene) and `world.Act` with `keys` in `src/main/window.odin` (one line a key). Keep changes there
+everybody touches are `game.odin` (one line a scene) and `world.Act` with `keys` in `src/main/window.odin` (one line a key), and the same in `src/web/keys.odin`. Keep changes there
 to that line. Engine changes go in a pull request without game changes.
 
 ## Traps
@@ -68,3 +74,9 @@ to that line. Engine changes go in a pull request without game changes.
 - Two runs are the same bit for bit on one machine, but not on another kind of processor: a pile of balls lies differently on a Mac. So a play
   may not depend on how a pile happens to lie. `bin/prowess play FILE --seeds=24` tells.
 - That goes for sessions as well: `replay` says when it did not come out as it was played.
+- A person is one unseen body and many ghosts that `Scene.pose` puts in place, after Box3D has moved: `src/game/kid.odin`.
+- In a browser on Windows every place in the shader that calls `shape_at`, or what calls it, is another copy of all shapes, and costs seconds of
+  compiling. So `look` in `trace.wgsl` calls each query from one place only. Keep it so, and look at what `browser.mjs shot` says.
+- Nobody may wait in `src/web`: the card answers later. A hidden page gets no pictures, but the host's world must go on: `web/beat.js`.
+- What comes over the wire is somebody else's: never trust its length or its numbers. Whoever changes a letter raises `NET_VERSION`.
+- No secrets, not even in an example: `wrangler secret put`, or `.dev.vars`, which git does not see.

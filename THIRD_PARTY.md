@@ -15,5 +15,12 @@ was read, and rewritten for lines of sight, in `src/engine/sea/sea.odin`, `src/e
 
 The formulas for the distances to most solids are Inigo Quilez's, <https://iquilezles.org/articles/distfunctions/>.
 
+The kid in `src/game/kid*` is modelled on the one in Yearning, another game from the same hands, and was drawn anew.
+
+`web/test/net_bip340.csv` are the test vectors of [BIP 340](https://github.com/bitcoin/bips/tree/master/bip-0340), Copyright (c) Pieter Wuille,
+Jonas Nick and Tim Ruffing, BSD-2-Clause. They check the signatures in `web/net/curve.js`, and are no part of the site.
+
+Taken into the site as they are: `odin.js` and `wgpu.js`, from Odin (zlib).
+
 Linked into the program, and fetched by `setup`: **Odin** (zlib), **Box3D** (MIT, Erin Catto), **wgpu-native** (MIT or Apache 2.0), **SDL3**
 (zlib), **stb_image_write** (public domain or MIT). Whoever ships a game gives their notices along with it.
