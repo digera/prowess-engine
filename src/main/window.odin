@@ -14,7 +14,7 @@ import "prowess:render"
 import "prowess:sound"
 import "prowess:world"
 
-// Which key does what. A game that needs another act names it in world.Act and gives it a key here.
+// Which key does what. A game that needs another act names it in world.Act and gives it a key here, and the same one in src/web/keys.odin.
 keys := [world.Act][2]sdl.Scancode {
 	.Grab  = {},
 	.More  = {.SPACE, .UNKNOWN},
@@ -29,9 +29,6 @@ keys := [world.Act][2]sdl.Scancode {
 }
 
 LOOK :: f32(0.005) // radians a point the mouse is dragged
-
-// From the quickest picture to the finest. Which one is drawn is found out while it runs.
-CARES := [?]render.Care{{0.4, 1, 2}, {0.5, 1, 3}, {0.67, 1, 3}, {0.8, 1, 4}, {1, 1, 4}, {1, 2, 4}, {1, 4, 5}}
 
 window :: proc(o: ^Options) {
 	if !sdl.Init({.VIDEO}) do fail("SDL would not start:", sdl.GetError())
@@ -60,9 +57,7 @@ window :: proc(o: ^Options) {
 	input: world.Input
 	tapped: bit_set[world.Act;u32] // pressed since the last tick, if only for a moment
 	owed: f32
-	level := gpu.soft ? 0 : 3
-	wait := 0
-	told := 0
+	ladder := render.Ladder{level = gpu.soft ? 0 : 3}
 	numbers := false
 	note: string
 	note_until: time.Tick
@@ -151,25 +146,17 @@ window :: proc(o: ^Options) {
 			continue
 		}
 		render.gpu_resize(&gpu, u32(iw), u32(ih))
-		// Finer if there is time for it, quicker if there is not. Up only after a while, down at once
-		if ren.clock.count != told {
-			told = ren.clock.count
-			ms := ren.clock.ms
-			if ms > 11 && level > 0 do level, wait = level - 1, -90
-			else if ms < 4.2 && level < len(CARES) - 1 {
-				wait += 1
-				if wait > 60 do level, wait = level + 1, 0
-			} else do wait = min(wait, 0)
-		}
+		render.climb(&ladder, &ren.clock)
+		care := render.CARES[ladder.level]
 		if s.draw != nil do s.draw(w)
 		if numbers {
-			world.say(w, {-f32(iw) / f32(ih) + 0.05, 0.92}, 0.035, "%.1f ms a picture, %.1f on the GPU, %.0f%% of the lines, %d to a point, %d things", dt * 1000, ren.clock.ms, CARES[level].scale * 100, CARES[level].samples, len(w.things) - len(w.free))
+			world.say(w, {-f32(iw) / f32(ih) + 0.05, 0.92}, 0.035, "%.1f ms a picture, %.1f on the GPU, %.0f%% of the lines, %d to a point, %d things", dt * 1000, ren.clock.ms, care.scale * 100, care.samples, len(w.things) - len(w.free))
 		}
 		if note != "" && time.tick_diff(now, note_until) > 0 do world.say(w, {0, 0.86}, 0.045, "%s", note, mid = true)
 		tex := render.gpu_acquire(&gpu)
 		if tex != nil {
 			view := wgpu.TextureCreateView(tex)
-			render.render(&ren, w, owed / world.DT, view, {u32(iw), u32(ih)}, CARES[level])
+			render.render(&ren, w, owed / world.DT, view, {u32(iw), u32(ih)}, care)
 			wgpu.SurfacePresent(gpu.surface)
 			wgpu.TextureViewRelease(view)
 			wgpu.TextureRelease(tex)
@@ -180,6 +167,6 @@ window :: proc(o: ^Options) {
 	if o.seconds > 0 && len(gaps) > 10 {
 		v := gaps[len(gaps) / 4:]
 		slice.sort(v)
-		fmt.printfln("%s: %d pictures, %.1f ms each, %.1f at worst; %d ticks, level %d of %d, %.1f ms on the GPU", gpu.name, len(gaps), v[len(v) / 2], v[len(v) - 1], w.tick, level + 1, len(CARES), ren.clock.ms)
+		fmt.printfln("%s: %d pictures, %.1f ms each, %.1f at worst; %d ticks, level %d of %d, %.1f ms on the GPU", gpu.name, len(gaps), v[len(v) / 2], v[len(v) - 1], w.tick, ladder.level + 1, len(render.CARES), ren.clock.ms)
 	}
 }

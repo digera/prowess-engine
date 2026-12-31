@@ -190,16 +190,17 @@ fn skin(i: u32, p: vec3f, far: f32) -> Skin {
   let t = things[i];
   let q = turn(t.turn, (p - t.at) / t.size);
   var n: vec3f;
-  let what = shape_at(t.shape & 0x7FFFFFFFu, q);
-  if (is_ball(t)) {
-    n = normalize(p - t.at);
-  } else {
-    let h = max(0.0004, 0.0004 * far) / t.size;
-    let e = vec2f(1.0, -1.0);
-    n = e.xyy * shape_at(t.shape, q + e.xyy * h).x + e.yyx * shape_at(t.shape, q + e.yyx * h).x
-      + e.yxy * shape_at(t.shape, q + e.yxy * h).x + e.xxx * shape_at(t.shape, q + e.xxx * h).x;
-    n = turn(vec4f(-t.turn.xyz, t.turn.w), normalize(n));
+  let ball = is_ball(t);
+  let h = max(0.0004, 0.0004 * far) / t.size;
+  // In a loop, and one that nobody can unroll beforehand: compilers put all shapes in wherever shape_at is written, and five times that is what
+  // a browser on Windows compiles longest
+  let taps = array(vec3f(1.0, -1.0, -1.0), vec3f(-1.0, -1.0, 1.0), vec3f(-1.0, 1.0, -1.0), vec3f(1.0, 1.0, 1.0), vec3f(0.0));
+  var what: vec2f;
+  for (var i = select(0, 4, ball); i < 5; i++) {
+    what = shape_at(t.shape & 0x7FFFFFFFu, q + taps[i] * h);
+    n += taps[i] * what.x;
   }
+  if (ball) { n = normalize(p - t.at); } else { n = turn(vec4f(-t.turn.xyz, t.turn.w), normalize(n)); }
   var m = materials[u32(max(what.y, 0.0))];
   if (m.pattern == 5u) {
     // A look of the game's own. p: the place, in the frame of the shape and before its size; n: the way out there, in the same frame; grain:
