@@ -90,6 +90,7 @@ Care :: struct {
 	scale:   f32, // of its lines, 0..1
 	samples: int, // lines of sight to a point
 	bounces: int, // from mirror to mirror
+	most:    f32, // points at most, if the picture has more than that. 0: as many as it has
 }
 
 Renderer :: struct {
@@ -287,7 +288,7 @@ render :: proc(r: ^Renderer, w: ^world.World, share: f32, view: wgpu.TextureView
 	q := r.g.queue
 	renderer_shapes(r, w)
 	if r.trace_pipe == nil do return // still being compiled
-	resize(r, full, care.scale)
+	resize(r, full, care.most > 0 ? min(care.scale, math.sqrt(care.most / f32(full.x * full.y))) : care.scale)
 	tree_build(&r.tree, w, r, share)
 	e := world.eye(world.view_between(w, share))
 	wide := f32(full.x) / f32(full.y)

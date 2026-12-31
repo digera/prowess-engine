@@ -32,6 +32,7 @@ Kid_Look :: struct {
 	struck:   f32, // seconds since he last struck somebody
 	sore:     f32, // 0 fresh .. 1 and more: how battered he is
 	ground:   bool, // he stands on something
+	up:       world.Vec3, // and which way is up from there: his boots go by it. Nothing for level ground
 	taunt:    f32, // seconds into making fun of the others, 0 if he does not
 	says:     f32, // 0..1, how far his mouth is open because he talks
 	crown:    bool, // he leads
@@ -71,7 +72,7 @@ kid_put :: proc(w: ^world.World, hue: int) -> (d: Doll) {
 	dye(w, &d, h.hair, 0, .Brow_L, .Brow_R)
 	dye(w, &d, h.cap, h.scarf, .Cap)
 	dye(w, &d, h.scarf, h.spots, .Tail)
-	dye(w, &d, h.coat, h.cap, .Chest, .Skirt_L, .Skirt_R, .Upper_L, .Upper_R, .Fore_L, .Fore_R)
+	dye(w, &d, h.coat, h.cap, .Chest, .Skirt_L, .Skirt_R, .Upper_L, .Upper_R, .Sleeve_R, .Fore_L, .Fore_R)
 	dye(w, &d, h.legs, h.scarf, .Thigh_L, .Thigh_R, .Shin_L, .Shin_R)
 	dye(w, &d, h.boots, h.scarf, .Boot_L, .Boot_R)
 	dye(w, &d, h.scarf, h.spots, .Scarf)
@@ -91,6 +92,7 @@ kid_pose :: proc(w: ^world.World, d: ^Doll, k: Kid_Look) {
 	k := k
 	if k.rot == 0 do k.rot = 1
 	if k.grip == 0 do k.grip = 1
+	if k.up == {} do k.up = {0, 1, 0}
 	kid_feel(d, k)
 	r := kid_rig(d, k)
 	kid_hang(w, d, k, r)

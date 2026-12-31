@@ -57,10 +57,10 @@ TURF :: `
   let wander = 0.20 * (noise(p * 0.9) - 0.5) + 0.11 * (noise(p * 3.1 + 4.0) - 0.5) + 0.05 * (noise(p * 11.0) - 0.5);
   let fine = 1.0 - smoothstep(0.004, 0.03, grain);
   let finer = 1.0 - smoothstep(0.0012, 0.008, grain);
-  // blades: a noise that is drawn out along a way that itself turns from place to place
-  let turn_ = noise(p * 0.7 + 9.0) * 6.0;
-  let along = vec2f(cos(turn_), sin(turn_));
-  let q = vec2f(dot(p.xz, along), dot(p.xz, vec2f(-along.y, along.x)));
+  // blades: a noise that is drawn out along one way, in a place that is bent a little. To turn the way itself draws rings round the middle
+  let bent = p.xz + 0.35 * vec2f(noise(p * 1.6 + 9.0), noise(p * 1.6 + 40.0));
+  let along = vec2f(0.825, 0.565);
+  let q = vec2f(dot(bent, along), dot(bent, vec2f(-along.y, along.x)));
   let blade = noise(vec3f(q.x * 11.0, q.y * 70.0, 2.0)) * finer + 0.5 * (1.0 - finer);
   let clump = noise(p * 5.0 + 2.0);
   var grass = mix(vec3f(0.036, 0.092, 0.014), vec3f(0.150, 0.232, 0.036), 0.55 * clump + 0.45 * noise(p * 1.3));

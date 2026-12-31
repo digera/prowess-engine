@@ -47,6 +47,7 @@ Kid_Part :: enum {
 	Skirt_R,
 	Upper_L,
 	Upper_R,
+	Sleeve_R, // more of it, between the two, when he reaches out farther than his arm is long
 	Fore_L,
 	Fore_R,
 	Hand_L,
@@ -165,6 +166,7 @@ kid_make :: proc() {
 	kid_shapes[.Skirt_R] = s.paint(s.common(tails, s.move(s.box({0.15, 0.2, 0.3}, 0.012), {0.140, 0, 0})), hem)
 	kid_shapes[.Upper_L] = s.paint(s.capsule({0, 0, 0}, {0, KID_ARM, 0}, 0.060), sleeve)
 	kid_shapes[.Upper_R] = kid_shapes[.Upper_L]
+	kid_shapes[.Sleeve_R] = kid_shapes[.Upper_L]
 	kid_shapes[.Fore_L] = s.join(s.paint(s.capsule({0, -0.02, 0}, {0, 0.165, 0}, 0.057), sleeve), s.paint(s.move(s.cylinder(0.076, 0.034, 0.018), {0, 0.180, 0}), lining))
 	kid_shapes[.Fore_R] = kid_shapes[.Fore_L]
 

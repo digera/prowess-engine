@@ -140,7 +140,7 @@ start_gpu :: proc(o: ^Options) -> bool {
 	return true
 }
 
-care_of :: proc(o: ^Options) -> render.Care {return {1, o.samples, 5}}
+care_of :: proc(o: ^Options) -> render.Care {return {scale = 1, samples = o.samples, bounces = 5}}
 
 save :: proc(o: ^Options, s: render.Shot, name: string) -> bool {
 	_ = os.make_directory(o.out)
@@ -195,7 +195,7 @@ look_of :: proc(s: ^Sheet) -> play.Look {
 		s := (^Sheet)(data)
 		world.say(w, {-1.70, 0.90}, 0.065, "%s", words == "" ? fmt.tprintf("%.1f s", f32(w.tick) * world.DT) : fmt.tprintf("%.1f s  %s", f32(w.tick) * world.DT, words))
 		size := s.o.sized ? s.o.size : [2]u32{640, 360}
-		if one, ok := render.shoot(&ren, w, size, {1, s.o.samples, 4}); ok do append(&s.shots, one)
+		if one, ok := render.shoot(&ren, w, size, {scale = 1, samples = s.o.samples, bounces = 4}); ok do append(&s.shots, one)
 	}}
 }
 
@@ -297,7 +297,7 @@ bench :: proc(o: ^Options) {
 		ms := make([dynamic]f32, context.temp_allocator)
 		for _ in 0 ..< (gpu.soft ? 2 : 60) {
 			world.scene_tick(w, s, {})
-			_, _ = render.shoot(&ren, w, o.size, {1, samples, 5}, context.temp_allocator)
+			_, _ = render.shoot(&ren, w, o.size, {scale = 1, samples = samples, bounces = 5}, context.temp_allocator)
 			if ren.clock.ms > 0 do append(&ms, ren.clock.ms)
 		}
 		if len(ms) == 0 {

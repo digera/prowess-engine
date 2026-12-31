@@ -4,8 +4,10 @@ import "core:time"
 import "vendor:wgpu"
 
 // How long the GPU takes for the lines of sight, as it tells it itself. Where it does not, ms stays 0; in a browser it is then the time from
-// handing in a picture until word comes that it is done, less what that word takes on its way.
+// handing in a picture until word comes that it is done, less what that word takes on its way. There is often some waiting for the screen in
+// that, now more and now less; so the least of the last pictures is what one costs.
 WAY_BACK :: f32(3) // ms: what is told of a picture that costs nothing, in Chrome
+WAITS :: 20 // pictures of which the least counts
 
 Clock :: struct {
 	g:       ^Gpu,
@@ -23,6 +25,7 @@ Clock :: struct {
 	count:   int, // how many pictures it has told of
 	asked:   time.Tick,
 	wrong:   int, // and how often it told nonsense
+	waits:   [WAITS]f32, // ms, of the last pictures, where it is measured from outside
 }
 
 @(private)
@@ -55,8 +58,10 @@ clock_read :: proc(c: ^Clock) {
 				c := (^Clock)(u1)
 				c.state = .Free
 				if status != .Success do return
-				c.ms = max(f32(time.duration_milliseconds(time.tick_diff(c.asked, time.tick_now()))) - WAY_BACK, 0.1)
+				c.waits[c.count % WAITS] = max(f32(time.duration_milliseconds(time.tick_diff(c.asked, time.tick_now()))) - WAY_BACK, 0.1)
 				c.count += 1
+				c.ms = c.waits[0]
+				for ms in c.waits[1:min(c.count, WAITS)] do c.ms = min(c.ms, ms)
 			}})
 		return
 	}
@@ -83,20 +88,25 @@ clock_read :: proc(c: ^Clock) {
 	when ODIN_OS == .JS do if c.wrong > 20 do c.queries = nil
 }
 
-// From the quickest picture to the finest. Which one is drawn is found out while it runs.
-CARES := [?]Care{{0.4, 1, 2}, {0.5, 1, 3}, {0.67, 1, 3}, {0.8, 1, 4}, {1, 1, 4}, {1, 2, 4}, {1, 4, 5}}
+// From the quickest picture to the finest. Which one is drawn is found out while it runs. The last number is how many points it has at most: a
+// share of a very fine screen is still a lot, and a weak card has to get down from there. On a screen of 1920x1080 it changes nothing.
+CARES := [?]Care{{0.4, 1, 2, 0.35e6}, {0.5, 1, 3, 0.55e6}, {0.67, 1, 3, 0.95e6}, {0.8, 1, 4, 1.35e6}, {1, 1, 4, 2.1e6}, {1, 2, 4, 2.7e6}, {1, 4, 5, 3.7e6}}
 
 Ladder :: struct {
 	level: int, // of CARES
 	wait:  int,
 	told:  int,
+	slow:  int, // pictures in a row that took too long
 }
 
-// Finer if there is time for it, quicker if there is not. Up only after a while, down at once.
+SLOW_MOST :: 4
+
+// Finer if there is time for it, quicker if there is not. Up only after a while, down soon; but one slow picture says nothing.
 climb :: proc(l: ^Ladder, c: ^Clock) {
 	if c.count == l.told do return
 	l.told = c.count
-	if c.ms > 11 && l.level > 0 do l.level, l.wait = l.level - 1, -90
+	l.slow = c.ms > 11 ? l.slow + 1 : 0
+	if l.slow >= SLOW_MOST && l.level > 0 do l.level, l.wait, l.slow = l.level - 1, -90, 0
 	else if c.ms < 4.2 && l.level < len(CARES) - 1 {
 		l.wait += 1
 		if l.wait > 60 do l.level, l.wait = l.level + 1, 0

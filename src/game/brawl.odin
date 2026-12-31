@@ -29,6 +29,9 @@ brawl_scene := world.Scene {
 // The cursor
 RIM :: f32(0.45) // how far from the middle the hand goes, in halves of the picture's height. Past that it is the view that turns
 RIM_SOFT :: f32(0.30) // and from here on a little of both
+FLICK :: [2]f32{4, 9} // halves of the height a second: from where on a move of the mouse is more and more a blow, and turns the view no more
+FLICK_LONG :: [2]f32{0.14, 0.28} // s: but who pushes on for so long wants to turn round after all
+OWED_MOST :: f32(1.5) // halves of the height
 IDLE :: f32(0.6) // s without a move of the mouse, and the cursor begins to drift back to the middle
 FOV :: f32(1.2) // rad, up and down
 PITCH_MOST :: f32(1.15) // rad
@@ -50,9 +53,12 @@ CLUB_BALL :: f32(0.20) // m, its radius
 
 // The blow
 BLOW_LEAST :: f32(2.5) // m/s, toward each other. Less than that is only a nudge
+BLOW_SWUNG :: f32(5) // m/s, of the cudgel past its own kid. Less, and he only ran into somebody
 BLOW_MOST :: f32(13) // more does not count
 BLOW_AGAIN :: f32(0.6) // s until the same cudgel can strike the same kid again
 SAFE :: f32(1) // s after he has landed
+SAFE_UP :: f32(0.8) // s after he got up
+SAFE_NEW :: f32(4) // s after somebody who has just come touched a key or the mouse for the first time
 WET :: f32(2) // s of waving
 CREDIT :: f32(6) // s: who struck him that long before he fell in gets the point
 
@@ -71,6 +77,7 @@ Kid :: struct {
 	taunt:      f32, // s into it, 0 if he does not
 	limp:       f32, // s that he is to stay down
 	safe:       f32, // s that nothing can hurt him
+	awake:      bool, // has wanted something. Until then he reads what the keys are, and is left alone
 	by:         int, // who struck him last, -1 for nobody
 	after:      [SEATS]f32, // s since the cudgel of that one struck him
 	club_v:     world.Vec3, // of the cudgel, before Box3D had its say
@@ -99,6 +106,12 @@ Brawl :: struct {
 	practice: bool, // the one bot there is does not strike back
 	cursor:   world.Vec2,
 	still:    f32, // s since the mouse moved
+	rush:     f32, // how fast it goes, halves of the height a second, over some ticks: it comes once a picture, and not once a tick
+	pushed:   f32, // s that it has been going outward past the rim in one go
+	owed:     world.Vec2, // what flicks did not turn the view by, a moment ago
+	quick:    f32, // so many times as far as the hand goes: the wheel sets it
+	quick_at: int, // the tick when it last did
+	played:   f32, // s since I first wanted something
 	yaw:      f32,
 	pitch:    f32,
 	lean:     world.Vec3, // which way is up for the eye: follows his body, late and not all the way
@@ -111,6 +124,7 @@ Brawl :: struct {
 	swing:    f32, // m/s, the fastest my cudgel was in the last while
 	stuck:    f32, // s, the longest that anybody was off his feet so far
 	far:      f32, // m, the farthest from the middle that anybody was
+	apart:    f32, // m, the farthest that a fist was from the end of its sleeve
 }
 
 brawl: Brawl
@@ -180,7 +194,7 @@ brawl_begin :: proc(w: ^world.World) {
 	shapes()
 	kid_make()
 	w.hand.off = true
-	brawl = {me = -1, me_was = -1, crown = -1, true_ = true, lean = {0, 1, 0}, role = role_of(w)}
+	brawl = {me = -1, me_was = -1, crown = -1, true_ = true, lean = {0, 1, 0}, quick = 1, quick_at = -999, role = role_of(w)}
 	net_begin(&net_game, NET_HOOKS, brawl.role)
 	brawl.loose = island_put(w)
 	w.view = {at = {0, 3.2, 0}, yaw = 0.5, pitch = 0.25, far = 11, fov = 0.9}
@@ -395,6 +409,8 @@ brawl_tick :: proc(w: ^world.World) {
 	eyes()
 	if world.pressed(w, .Reset) && alone() do practice(w, !b.practice)
 	look_about(w)
+	for &k in b.kids do if k.on && !k.bot && !k.awake do k.awake, k.safe = k.wants.held != {} || k.wants.cursor != {}, SAFE_NEW
+	if b.me >= 0 && b.kids[b.me].awake do b.played += world.DT
 	if b.true_ do for &k, i in b.kids do if k.on && k.bot {
 		if b.practice do bot_spar(w, i)
 		else do bot_think(w, i)
@@ -435,6 +451,9 @@ practice :: proc(w: ^world.World, on: bool) {
 
 // The mouse. In the middle of the picture it moves the hand; what would take the hand farther than the rim turns the view, by as much as the
 // picture moves under a cursor. Between the two is a soft border, where it does some of each.
+//
+// A flick goes far past the rim, and means the cudgel: whoever swings wants to see whom he hits. So a fast mouse turns the view hardly at all, and
+// what it does not turn is soon forgotten. Only if it goes on and on in one direction he wants to turn round, and then he is helped to it.
 @(private = "file")
 look_about :: proc(w: ^world.World) {
 	b := &brawl
@@ -443,23 +462,43 @@ look_about :: proc(w: ^world.World) {
 		return
 	}
 	k := &b.kids[b.me]
-	d := world.slide(w)
-	b.still = d == {} ? b.still + world.DT : 0
+	if zoom := w.input.zoom; zoom != 0 do b.quick, b.quick_at = clamp(b.quick * math.pow(f32(1.1), zoom), 0.3, 4), w.tick
+	d := world.slide(w) * b.quick
+	gap := b.still + world.DT // since it last moved
+	b.still = d == {} ? gap : 0
+	b.rush += (s.length2(d) / world.DT - b.rush) * (1 - math.exp(-world.DT / 0.02))
 	turned: world.Vec2
+	outward := false
 	if d != {} {
 		to := b.cursor + d
 		far := s.length2(to)
-		if out := far - s.length2(b.cursor); out > 0 && far > RIM_SOFT {
-			// so much of the way outward is no longer for the hand
-			share := math.smoothstep(RIM_SOFT, RIM, far)
-			keep := min(far - out * share, RIM)
+		if near := s.length2(b.cursor); far > near && far > RIM_SOFT {
+			// The nearer to the rim, the less of the way outward is for the hand. In one go or in many, it comes to the same
+			near = max(near, RIM_SOFT)
+			keep := RIM - (RIM - near) * math.exp((near - far) / (RIM - RIM_SOFT))
 			turned = to * ((far - keep) / far)
 			to -= turned
+			outward = true
 		}
+		b.pushed = outward && gap < 0.05 ? b.pushed + gap : 0
 		b.cursor = to
 	} else if b.still > IDLE && !world.down(w, .Grab) {
 		b.cursor *= 1 - 1.6 * world.DT
 	}
+	flick, long := math.smoothstep(FLICK.x, FLICK.y, b.rush), math.smoothstep(FLICK_LONG.x, FLICK_LONG.y, b.pushed)
+	kept := turned
+	turned *= math.lerp(1 - 0.92 * flick, 1 + 0.5 * flick, long)
+	if l := s.length2(b.owed); l > 0.001 { // the way back from a flick does not turn it either, or every blow would leave the view a little farther round
+		n := b.owed / l
+		back := clamp(-(turned.x * n.x + turned.y * n.y), 0, l) * (1 - long)
+		turned += n * back
+		b.owed -= n * back
+	}
+	if long < 0.5 do b.owed += kept * 0.92 * flick
+	if l := s.length2(b.owed); l > OWED_MOST do b.owed *= OWED_MOST / l
+	b.owed *= 1 - world.DT / 1.2
+	// He looks up again by himself while he walks, or does nothing
+	if way := w.input.held & {.Left, .Right, .Forth, .Back}; way != {} && b.still > 0.1 || b.still > IDLE do b.pitch *= 1 - 0.7 * world.DT
 	half := math.tan(FOV / 2)
 	b.yaw -= turned.x * half
 	b.pitch = clamp(b.pitch - turned.y * half, -PITCH_MOST, PITCH_MOST)
@@ -485,7 +524,7 @@ REST :: world.Vec3{0.30, -0.12, 0.46} // m from the chest: where the hand is whe
 reach :: proc(k: ^Kid) -> world.Vec3 {
 	c := k.wants.cursor / RIM
 	far: f32 = .Grab in k.wants.held ? 0.74 : 0.50
-	to := REST + world.Vec3{c.x * 0.44 - 0.12 * k.heat, c.y * 0.50 + 0.14 * k.heat, (far - REST.z) + 0.16 * k.heat}
+	to := REST + world.Vec3{c.x * 0.44 - 0.12 * k.heat, c.y * 0.50 + 0.02 * k.heat, (far - REST.z) + 0.16 * k.heat}
 	if l := s.length(to); l > 0.95 do to *= 0.95 / l
 	return to
 }
@@ -496,7 +535,7 @@ reach :: proc(k: ^Kid) -> world.Vec3 {
 club_way :: proc(k: ^Kid, r, u, f: world.Vec3) -> world.Quat {
 	c := k.wants.cursor / RIM
 	n := min(max(k.heat, s.length2(c) * 0.9), 1)
-	d := linalg.lerp(world.Vec3{0.62, 1, 0.22}, world.Vec3{1.15 * c.x, (.Grab in k.wants.held ? 0.10 : 0.30) + 1.15 * c.y, 1.15}, n)
+	d := linalg.lerp(world.Vec3{0.62, 1, 0.22}, world.Vec3{1.15 * c.x, (.Grab in k.wants.held ? 0 : 0.05) + 1.15 * c.y, 1.5}, n)
 	return linalg.quaternion_between_two_vector3_f32({0, 1, 0}, linalg.normalize(r * d.x + u * d.y + f * d.z))
 }
 
@@ -549,15 +588,15 @@ kid_move :: proc(w: ^world.World, k: ^Kid) {
 	switch k.mode {
 	case .Up: world.turn_to(t, upright, 2.6, 0.75, 170 * balance(k))
 	case .Falling: world.turn_to(t, upright, 2, 0.8, 90)
-	case .Wet: world.turn_to(t, upright, 0.9, 0.6, 30)
+	case .Wet: world.turn_to(t, upright, 2, 0.7, 120) // or he lies on the water, and nobody sees him wave
 	case .Dizzy: world.turn_to(t, t.rot, 0.18, 1, 30) // no spring, only what slows him
 	}
 
 	// his hand
 	flick := s.length2(k.wants.cursor - k.was)
 	k.was = k.wants.cursor
-	k.heat = min(k.heat * (1 - DT / 0.30) + flick * 2.6, 1)
-	if .Grab in held do k.heat = max(k.heat, 0.85)
+	raised := .Grab in held ? min(k.heat + DT / 0.45, 0.85) : 0 // the button alone brings it forward, but does not throw it
+	k.heat = max(min(k.heat * (1 - DT / 0.30) + flick * 2.6, 1), raised)
 	if !able do k.heat = 0
 	r, u, f := looks(k.wants)
 	to := able ? reach(k) : REST
@@ -616,8 +655,9 @@ judge :: proc(w: ^world.World) {
 		a, k := &b.kids[who], &b.kids[whom]
 		if k.mode == .Wet || k.mode == .Falling || k.safe > 0 || k.after[who] < BLOW_AGAIN || a.mode != .Up || (b.practice && a.bot) do continue
 		t, club := world.get(w, k.body_id), world.get(w, a.club_id)
-		k.after[who] = 0
 		swing := a.club_v + s.cross(a.club_spin, h.at - world.middle(club))
+		if s.length(swing - world.speed(world.get(w, a.body_id))) < BLOW_SWUNG do continue
+		k.after[who] = 0
 		way := out
 		if l := s.length(swing); l > 0.5 do way = swing / l * 0.65 + out * 0.35
 		way.y = 0
@@ -650,7 +690,10 @@ fate :: proc(w: ^world.World, i: int, k: ^Kid) {
 	lost := out > 40 || t.at.y < -12
 	#partial switch k.mode {
 	case .Up, .Dizzy:
-		if k.mode == .Dizzy && k.since > k.limp do mode_to(k, .Up)
+		if k.mode == .Dizzy && k.since > k.limp {
+			mode_to(k, .Up)
+			k.safe = SAFE_UP
+		}
 		if (t.wet > 0.15 && -ground(mid.x, mid.z) > ISLAND_DEEP) || lost {
 			if k.by >= 0 && k.hurt < CREDIT && brawl.kids[k.by].on do brawl.kids[k.by].score += 1
 			k.by = -1
@@ -772,6 +815,7 @@ brawl_pose :: proc(w: ^world.World) {
 	for &k, i in b.kids do if k.on {
 		t, club := world.get(w, k.body_id), world.get(w, k.club_id)
 		if t == nil || club == nil do continue
+		club.unseen = false
 		kid_pose(w, &k.doll, {
 			at = t.at,
 			rot = t.rot,
@@ -786,11 +830,16 @@ brawl_pose :: proc(w: ^world.World) {
 			struck = k.struck,
 			sore = k.sore,
 			ground = k.air < 0.1,
+			up = k.up,
+			empty = s.length(club.at - chest(t.at, t.rot)) > 1.2, // it got caught somewhere: he lets it go, and it comes after him
 			taunt = k.taunt,
 			crown = i == b.crown,
 			own = i == b.me,
 		})
+		fore, fist := world.get(w, k.doll.part[.Fore_R]), world.get(w, k.doll.part[.Hand_R])
+		b.apart = max(b.apart, s.length(fore.at + s.rotate(fore.rot, {0, KID_ARM * fore.size, 0}) - fist.at))
 	}
+	world.probe(w, "apart", b.apart)
 	if b.me < 0 || !b.kids[b.me].on {
 		w.view = {at = {0, 1.6, 0}, yaw = b.yaw, pitch = 0.22, far = 11, fov = 0.9}
 		return
@@ -811,7 +860,16 @@ brawl_pose :: proc(w: ^world.World) {
 		roll  = clamp(s.dot(lean, r), -0.8, 0.8) * 0.75,
 		fov   = FOV,
 	}
-	if k.mode == .Wet do w.view.at.y = max(w.view.at.y, sea.height(&w.sea, w.view.at.x, w.view.at.z) + 0.16) // he keeps his nose over it
+	if k.mode == .Wet do w.view.at.y = max(w.view.at.y, sea.height(&w.sea, w.view.at.x, w.view.at.z) + 0.32) // he keeps his nose over it
+	// Whoever tumbles gets his own cudgel and sleeves into his eyes, and the inside of a buoy is black
+	in_eye :: proc(w: ^world.World, id: world.Id, up, r: f32) -> bool {
+		t := world.get(w, id)
+		return s.length(t.at + s.rotate(t.rot, {0, up, 0}) - w.view.at) < r
+	}
+	world.get(w, k.club_id).unseen = in_eye(w, k.club_id, CLUB_FAR, CLUB_BALL + 0.10)
+	for p in ([?]Kid_Part{.Upper_L, .Upper_R, .Sleeve_R, .Fore_L, .Fore_R, .Hand_L, .Hand_R}) {
+		if in_eye(w, k.doll.part[p], p == .Hand_L || p == .Hand_R ? 0.03 : KID_ARM / 2, 0.21) do world.get(w, k.doll.part[p]).unseen = true
+	}
 }
 
 @(private = "file")
@@ -831,11 +889,14 @@ brawl_draw :: proc(w: ^world.World) {
 		else if i == b.me do world.say(w, {x - 0.065, line}, 0.040, "→", color = {1, 1, 1, 0.8})
 		line -= 0.068
 		if i == b.me || k.mode == .Wet do continue
-		if c2, deep := world.seen(e, world.get(w, k.body_id).at + {0, 1.72, 0}); deep > 0.8 && deep < 14 {
-			bright.a = 0.8
-			world.say(w, c2, clamp(0.10 / deep, 0.016, 0.04), "%s", NAMES[k.hue], color = bright, mid = true)
+		if c2, deep := world.seen(e, world.get(w, k.doll.part[.Head]).at + {0, 0.52, 0}); deep > 0.8 && deep < 14 {
+			bright.rgb = bright.rgb * 0.6 + 0.4 // it stands before his cap, and that has the same colour
+			bright.a = 0.9
+			world.say(w, c2, clamp(0.11 / deep, 0.020, 0.04), "%s", NAMES[k.hue], color = bright, mid = true)
 		}
 	}
+	if w.wire != nil && b.role == .Guest && (w.wire.note == NOTE_SILENT || w.wire.note == NOTE_OTHER) do world.say(w, {0, 0.60}, 0.045, "%s", w.wire.note, mid = true)
+	if since := f32(w.tick - b.quick_at) * world.DT; since < 1.5 do world.say(w, {0, -0.62}, 0.036, "mouse %d%%", int(b.quick * 100 + 0.5), color = {1, 1, 1, 0.9 * min((1.5 - since) * 3, 1)}, mid = true)
 	for &p in b.pops do if p.text != "" && p.age < 1.1 {
 		at, deep := world.seen(e, p.at)
 		if p.mine do at = {0, 0.42}
@@ -857,7 +918,7 @@ brawl_draw :: proc(w: ^world.World) {
 	}
 	world.say(w, b.cursor - {0, 0.013}, 0.030, "•", color = {1, 1, 1, 0.85}, mid = true)
 	if b.kids[b.me].mode == .Wet do world.say(w, {0, -0.30}, 0.045, "back in a moment", color = {1, 1, 1, 0.8}, mid = true)
-	if fade := 1 - clamp(f32(w.tick) * world.DT - 10, 0, 1); fade > 0 {
+	if fade := 1 - clamp(b.played - 12, 0, 1); fade > 0 {
 		world.say(w, {0, -0.80}, 0.036, "flip the mouse to swing     hold the button to reach out", color = {1, 1, 1, 0.9 * fade}, mid = true)
 		world.say(w, {0, -0.88}, 0.030, alone() ? "W A S D to walk     Space to jump     E to tease     R to practise" : "W A S D to walk     Space to jump     E to tease", color = {1, 1, 1, 0.75 * fade}, mid = true)
 	}
