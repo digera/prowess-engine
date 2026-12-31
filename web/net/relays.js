@@ -9,7 +9,7 @@ import { anyPair, hex, sha256, sign } from "./curve.js"
 export const KIND = 24817
 
 // Of ten that were tried with events of this kind, from one connection to another, these pass them on soonest, 30 to 300 ms, and want no
-// account. Whoever changes them changes worker/_headers as well, or browsers will not let the page go there.
+// account. Whoever changes them changes web/_headers as well, or browsers will not let the page go there.
 export const RELAYS = ["wss://offchain.pub", "wss://nostr.bitcoiner.social", "wss://relay.snort.social", "wss://relay.primal.net", "wss://nos.lol"]
 
 const AGAIN_FIRST = 1000 // ms until a relay that is gone is tried again, twice as long every time,

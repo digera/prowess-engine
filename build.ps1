@@ -19,8 +19,9 @@ $pass = @($args | ForEach-Object { $_ -join "," })
 function Build { & $odin build src/main @flags @opt -out:bin/prowess.exe; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
 function Tests {
 	$script:bad = 0
-	foreach ($p in "shape", "world", "play", "sound") {
-		& $odin test "src/engine/$p" @flags @opt "-define:ODIN_TEST_LOG_LEVEL=warning" "-define:ODIN_TEST_FANCY=false" "-define:ODIN_TEST_THREADS=1" "-out:bin/test_$p.exe" | Out-Host
+	foreach ($p in "shape", "world", "play", "sound", "game") {
+		$from = if ($p -eq "game") { "src/game" } else { "src/engine/$p" }
+		& $odin test $from @flags @opt "-define:ODIN_TEST_LOG_LEVEL=warning" "-define:ODIN_TEST_FANCY=false" "-define:ODIN_TEST_THREADS=1" "-out:bin/test_$p.exe" | Out-Host
 		if ($LASTEXITCODE) { $script:bad = 1; Write-Host "FAIL  test $p" } else { Write-Host "ok    test $p" }
 	}
 }

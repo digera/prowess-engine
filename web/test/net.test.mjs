@@ -116,7 +116,7 @@ test("an event comes once, whoever brings it, and one bad relay does no harm", a
 })
 
 test("the page may go to every relay, and to nothing that is none", () => {
-	const headers = readFileSync(new URL("../../worker/_headers", import.meta.url), "utf8")
+	const headers = readFileSync(new URL("../_headers", import.meta.url), "utf8")
 	assert.deepEqual(headers.match(/wss:\/\/[^\s;]+/g).sort(), [...RELAYS].sort())
 	assert.ok(KIND >= 20000 && KIND < 30000)
 })

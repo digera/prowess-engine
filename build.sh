@@ -21,8 +21,8 @@ build() { $odin build src/main "${flags[@]}" "${opt[@]}" -out:bin/prowess; }
 tests() {
 	local p failed=0
 	local -a jobs=() names=()
-	for p in shape world play sound; do
-		$odin test src/engine/$p "${flags[@]}" "${opt[@]}" -define:ODIN_TEST_LOG_LEVEL=warning -define:ODIN_TEST_FANCY=false -define:ODIN_TEST_THREADS=1 -out:bin/test_$p >bin/test_$p.log 2>&1 &
+	for p in shape world play sound game; do
+		$odin test $([ $p = game ] && echo src/game || echo src/engine/$p) "${flags[@]}" "${opt[@]}" -define:ODIN_TEST_LOG_LEVEL=warning -define:ODIN_TEST_FANCY=false -define:ODIN_TEST_THREADS=1 -out:bin/test_$p >bin/test_$p.log 2>&1 &
 		jobs+=($!) names+=("$p")
 	done
 	for p in "${!jobs[@]}"; do

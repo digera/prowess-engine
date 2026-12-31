@@ -25,7 +25,7 @@ const say = (good, what) => {
 }
 
 // the site, with the headers it will have at Cloudflare
-const csp = readFileSync(join(WEB, "../worker/_headers"), "utf8").match(/Content-Security-Policy: (.*)/)[1].trim()
+const csp = readFileSync(join(WEB, "_headers"), "utf8").match(/Content-Security-Policy: (.*)/)[1].trim()
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript" }
 const site = createServer((q, a) => {
 	const path = normalize(join(WEB, decodeURIComponent(new URL(q.url, PAGE).pathname)))

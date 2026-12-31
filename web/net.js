@@ -88,11 +88,11 @@ export class Net {
 		else this.lines.get(peer)?.send(sure, bytes)
 	}
 
+	// A page that calls it when it is left may still be shown again: so #show goes on listening.
 	stop() {
 		if (!this.on) return
 		this.on = false
 		removeEventListener("pagehide", this.#hide)
-		removeEventListener("pageshow", this.#show)
 		removeEventListener("hashchange", this.#moved)
 		removeEventListener("online", this.#online)
 		clearInterval(this.watch)
