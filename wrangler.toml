@@ -1,0 +1,18 @@
+# The brawl as a site: files from bin/web, and a small worker for the one thing that is not a file.
+#
+#     npx wrangler deploy        after the build for the web. It asks who you are the first time
+#
+# Secrets do not belong here: worker/index.js says which there are, and how they are set.
+name = "prowess-brawl"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+# What is a file is handed out as it is, and the worker never hears of it. Everything else goes to the worker.
+[assets]
+directory = "bin/web"
+
+# So often one address may ask for a TURN password, a minute.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "24817"
+simple = { limit = 20, period = 60 }
