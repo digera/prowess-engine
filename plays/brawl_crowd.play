@@ -1,0 +1,33 @@
+# A full house on a bad line: 100 ms one way, up to 40 more, one letter in ten lost. People come and go, and nobody is left behind as a ghost.
+scene brawl
+guest 100 40 10
+guest
+guest
+guest
+guest
+guest
+guest
+at host
+until kids = 8 within 3s
+expect net.guests = 7
+expect me.seat = 0
+wait 8s
+at guest:6
+expect kids = 8
+until differ kids = 0 within 1s
+until differ points = 0 within 2s
+leave guest:3
+leave guest:4
+leave guest:5
+wait 1s
+expect net.guests = 4
+expect kids = 5
+at guest
+until kids = 5 within 1s
+hold forth
+wait 5s
+until differ points = 0 within 2s
+expect net.age < 40
+at host
+expect net.bad = 0
+expect max body.y < 9

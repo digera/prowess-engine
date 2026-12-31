@@ -105,6 +105,10 @@ digit :: proc(i: int) -> string {
 guest_goes :: proc(p: ^Player, i: int) {
 	n := &p.net
 	n.all[i].gone = true
+	for k := 0; k < len(n.air); { // a line that is closed brings nothing any more
+		if n.air[k].to == 0 && n.air[k].l.peer == world.Peer(i) do ordered_remove(&n.air, k)
+		else do k += 1
+	}
 	append(&n.air, Flying{0, n.now + n.weather.lag, {peer = world.Peer(i), kind = .Left}})
 	turn_to(p, 0)
 }

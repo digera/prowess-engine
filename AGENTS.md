@@ -16,10 +16,29 @@ Read this first. It is short because it is true for all of the code; the rest is
     node web/test/browser.mjs             plays it in a real Chrome. `shot SCENE` takes a picture, and tells how long the shader compiled
     node web/test/brawl.mjs               two browsers find each other over the relays, and fight
 
-`bin/prowess help play` lists every word a play has. There is no GPU needed: Mesa's lavapipe draws all of it on the processor.
+`bin/prowess help play` lists every word a play has. Several can take part in one play, each with a world of his own and a bad net between them. No browser, no waiting, the same every time:
+
+    bin/prowess play - <<< 'scene brawl
+    guest 100 40 10                       somebody joins: 100 ms away, up to 40 more, one letter in ten lost. The lines are his from here on
+    until seat > 0 within 2s
+    hold forth
+    wait 1s
+    expect differ noodle.x < 0.3          how far that is from what it is at the host. src/game/brawl_tell.odin lists what can be asked
+    state                                 who is where, holds what, was struck by whom, and how the net is doing
+    at host
+    state'
+
+There is no GPU needed: Mesa's lavapipe draws all of it on the processor.
 
 **A change is done when a play shows it.** New behaviour gets a play in `plays/`. A bug gets a play that fails, and then the fix. If somebody
 hands you a `.prowess` file, it is their session: `bin/prowess replay FILE --at=TICK` shows what they saw.
+
+**Ask before you look, and look before you open a window.** From the cheapest to the dearest: a play with `state` and `expect` (milliseconds), a
+picture (`shot`, `--pics`: a second), the page in a Chrome that nobody sees (`web/test`: half a minute), the real window. The last one belongs
+to whoever sits at the machine: open none unasked, and never take his mouse.
+
+**What you had to find out the hard way, the next one should be able to ask for.** A scene has three places for that: `world.probe` for a number,
+`Scene.ask` for many of a kind, `Scene.tell` for the lines of `state`. A scene that several play names its package variables in `Scene.own`.
 
 ## Rules
 

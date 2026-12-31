@@ -23,6 +23,9 @@ brawl_scene := world.Scene {
 	tick  = brawl_tick,
 	pose  = brawl_pose,
 	draw  = brawl_draw,
+	tell  = brawl_say,
+	ask   = brawl_ask,
+	own   = brawl_own,
 	grabs = true,
 }
 
