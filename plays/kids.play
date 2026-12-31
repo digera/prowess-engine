@@ -1,0 +1,43 @@
+# The kids of the brawl, from several sides. What a play can say of a look is that all of them are there and none has come apart; the rest is
+# for whoever looks at the sheet.
+scene kids
+wait 2.6s
+look all of them
+expect apart < 0.35
+expect low > -0.05
+tap right
+zoom 5
+turn -6 -2 over 0.1s
+wait 0.6s
+look talks
+turn 60 0 over 0.1s
+look
+tap right
+turn -60 0 over 0.1s
+wait 0.35s
+look swings
+tap right
+zoom 2
+wait 0.55s
+look was struck
+tap right
+wait 1.2s
+look makes fun of them
+tap right
+turn 0 62 over 0.2s
+wait 1.6s
+look sees stars
+tap right
+turn 0 -58 over 0.2s
+wait 0.5s
+look cannot swim
+tap right
+wait 0.5s
+look comes back
+tap right
+turn 50 0 over 0.2s
+wait 0.6s
+look walks
+wait 40s
+expect apart < 0.35
+expect low > -0.05
