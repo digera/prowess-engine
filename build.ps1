@@ -43,8 +43,9 @@ function Begin([string]$Name, [string]$Exe, [string[]]$With) {
 function End($Job) { $Job.Process.WaitForExit(); $Job.Process.ExitCode }
 function Said($Job) { Get-Content "bin\$($Job.Name).log", "bin\$($Job.Name).err" }
 function BeginTests {
-	foreach ($p in "shape", "world", "play", "sound") {
-		Begin "test_$p" $odin (@("test", "src/engine/$p") + $flags + $opt + @("-define:ODIN_TEST_LOG_LEVEL=warning", "-define:ODIN_TEST_FANCY=false", "-define:ODIN_TEST_THREADS=1", "-out:bin/test_$p.exe"))
+	foreach ($p in "shape", "world", "play", "sound", "game") {
+		$from = if ($p -eq "game") { "src/game" } else { "src/engine/$p" }
+		Begin "test_$p" $odin (@("test", $from) + $flags + $opt + @("-define:ODIN_TEST_LOG_LEVEL=warning", "-define:ODIN_TEST_FANCY=false", "-define:ODIN_TEST_THREADS=1", "-out:bin/test_$p.exe"))
 	}
 }
 function EndTests($Jobs) {

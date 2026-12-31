@@ -1,0 +1,9 @@
+# The build takes it along to bin/web. Cloudflare reads it there and does not hand it out. It knows .wasm and .js by itself.
+#
+# no-cache is not "do not keep": it is "ask whether it is still the same". What has not changed is not sent again, and a new version is
+# there with the next load. Files of two versions are never mixed for longer than that.
+/*
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://offchain.pub wss://nostr.bitcoiner.social wss://relay.snort.social wss://relay.primal.net wss://nos.lol; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
