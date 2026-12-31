@@ -27,6 +27,7 @@ Word :: struct {
 	text:  string, // only until the picture is drawn
 	round: f32, // no word at all, but a circle about at, with this radius
 	line:  f32, // how thick its line is. 0: a patch of fog, dense in the middle
+	soft:  f32, // how far the line fades out to both sides. 0 is sharp
 }
 
 say :: proc(w: ^World, at: Vec2, size: f32, format: string, args: ..any, color: [4]f32 = {1, 1, 1, 0.9}, mid := false) {
@@ -34,8 +35,8 @@ say :: proc(w: ^World, at: Vec2, size: f32, format: string, args: ..any, color: 
 }
 
 // A circle over the picture, or with no line a patch of fog. Seen on light and on dark, as letters are. All in halves of the picture's height.
-circle :: proc(w: ^World, at: Vec2, radius: f32, line: f32 = 0, color: [4]f32 = {1, 1, 1, 0.5}) {
-	append(&w.words, Word{at = at, round = radius, line = line, color = color})
+circle :: proc(w: ^World, at: Vec2, radius: f32, line: f32 = 0, soft: f32 = 0, color: [4]f32 = {1, 1, 1, 0.5}) {
+	append(&w.words, Word{at = at, round = radius, line = line, soft = soft, color = color})
 }
 
 scene_begin :: proc(w: ^World, s: ^Scene, seed: u64) {

@@ -1,5 +1,5 @@
 // Letters, drawn from how far each point is from the path of the pen: sharp at any size.
-struct Letter { box: vec4f, uv: vec2f, step: f32, scale: f32, color: vec4f, half: f32, round: f32, line: f32, spare: f32 }
+struct Letter { box: vec4f, uv: vec2f, step: f32, scale: f32, color: vec4f, half: f32, round: f32, line: f32, soft: f32 }
 struct Sheet { full: vec2f, spare: vec2f }
 @group(0) @binding(0) var<uniform> u: Sheet;
 @group(0) @binding(1) var<storage, read> letters: array<Letter>;
@@ -19,8 +19,9 @@ struct Out { @builtin(position) at: vec4f, @location(0) @interpolate(flat) i: u3
     var dim = 0.0; // a little shade, to be seen on a white cloud
     if (l.line > 0.0) {
       let off = abs(far - l.round);
-      light = clamp(l.line * 0.5 + 0.5 - off, 0.0, 1.0);
-      dim = clamp(1.0 - (off - l.line * 0.5) / (l.line + 1.0), 0.0, 1.0) * 0.30;
+      let out = max(off - l.line * 0.5, 0.0) / (l.soft * 0.5 + 0.7);
+      light = exp(-out * out);
+      dim = clamp(1.0 - (off - l.line * 0.5) / (l.line + l.soft * 2.0 + 1.0), 0.0, 1.0) * mix(0.30, 0.16, clamp(l.soft, 0.0, 1.0));
     } else {
       let t = clamp(far / l.round, 0.0, 1.0);
       light = (1.0 - t * t) * (1.0 - t * t);

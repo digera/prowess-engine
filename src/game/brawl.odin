@@ -913,7 +913,7 @@ brawl_draw :: proc(w: ^world.World) {
 	if b.me < 0 do return
 	// Where the hand may go without turning the view, and where it is. The rim lights up when it is pushed
 	near := math.smoothstep(RIM_SOFT - 0.03, RIM_SOFT + 0.03, s.length2(b.cursor))
-	world.circle(w, {}, RIM, 0.0055 + 0.0025 * near, {1, 1, 1, 0.72 + 0.23 * near})
+	world.circle(w, {}, RIM, line = 0.002, soft = 0.012, color = {1, 1, 1, 0.38 + 0.20 * near})
 	world.circle(w, b.cursor, FOG, color = {1, 1, 1, 0.55 + 0.15 * near})
 	if b.kids[b.me].mode == .Wet do world.say(w, {0, -0.30}, 0.045, "back in a moment", color = {1, 1, 1, 0.8}, mid = true)
 	if fade := 1 - clamp(b.played - 12, 0, 1); fade > 0 {
