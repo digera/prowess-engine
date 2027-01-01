@@ -10,6 +10,8 @@ compatibility_date = "2026-12-01"
 # No player learns another's address: all goes over Cloudflare's TURN, and nobody meets anybody without a key for it. worker/index.js
 [vars]
 RELAY_ONLY = "yes"
+# GB in 31 days: past that nobody gets on to TURN any more, so that it cannot cost without end. 1000 a month are free. worker/index.js
+TURN_MOST_GB = "500"
 
 # What is a file is handed out as it is, and the worker never hears of it. Everything else goes to the worker.
 [assets]
