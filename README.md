@@ -71,16 +71,16 @@ There is no game server:
 
 | | |
 |---|---|
-| To find each other | a few words over public [Nostr](https://nostr.com) relays, encrypted with the room's code: the relays see neither the code nor anybody's address. [web/net.js](web/net.js) |
-| To play | WebRTC, from browser to browser. The players' machines do learn each other's addresses |
+| To find each other | a few words over public [Nostr](https://nostr.com) relays, encrypted with the room's code. The relays can read neither the code nor what is said, but like any server they see the address of whoever connects to them. [web/net.js](web/net.js) |
+| To play | WebRTC, encrypted from browser to browser. On the site above all of it goes over Cloudflare's relay, so players cannot see each other's IP addresses; Cloudflare can. If you serve it from your own machine, they talk straight to each other, and do learn them |
 | What is true | the host's world. Guests say what they want to do, never where they are or whom they struck. Each runs the whole world himself, so his own cudgel does not lag, and is put right 40 times a second. [src/game/brawl_net.odin](src/game/brawl_net.odin) |
 
 When the host goes, his guests play on against bots, each for himself, or start a room of their own. If he opens his link again, they are back
 with him by themselves.
 
-To put it up at Cloudflare: build the site, then `npx wrangler deploy`. Some routers let nothing through directly, and for people behind those it
-takes a TURN server. That is a key you make there and hand to the worker as a secret; how, is at the top of [worker/index.js](worker/index.js).
-Nothing of the kind is in this repository.
+To put it up at Cloudflare: build the site, then `npx wrangler deploy`. The relay is a TURN server, and wants a key that you make there and hand to
+the worker as a secret; how, is at the top of [worker/index.js](worker/index.js). Without one nobody can join, unless you take `RELAY_ONLY` out of
+[wrangler.toml](wrangler.toml): then players connect directly, and see each other's addresses. No key is in this repository.
 
 ## One shape, four answers
 

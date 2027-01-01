@@ -13,16 +13,41 @@ const SILENT_MOST = 20000 // ms, though it says it is. A page can be stopped for
 // the browser goes on answering for it: that one is not gone
 const SLEPT = 3500 // ms: a timer that comes so late was asleep, and has no say in who was silent meanwhile
 
+// What /ice said, made into what a connection may do, or null if there is to be none. Only a site that says `direct` lets the players'
+// machines talk straight to each other, and so learn each other's addresses. Silence, nonsense and a relay that is gone are no such word:
+// then nobody is met, rather than an address given away.
+export function routes(said, stun) {
+	const servers = Array.isArray(said?.iceServers) ? said.iceServers : []
+	if (said?.direct === true) return { iceServers: servers.length ? servers : stun }
+	const relays = []
+	for (const s of servers) {
+		const urls = [s?.urls ?? []].flat().filter((u) => /^turns?:/i.test(u))
+		if (urls.length) relays.push({ ...s, urls })
+	}
+	return relays.length ? { iceServers: relays, iceTransportPolicy: "relay" } : null
+}
+
+// A description or a single candidate with nothing in it but relays. The browser should see to that by itself. But it is a promise to
+// the players, and some browsers write beside the relay's address the one that it was reached from.
+export function relayed(text) {
+	return text
+		.split(/\r?\n/)
+		.filter((l) => !/^(a=)?candidate:/i.test(l) || / typ relay( |$)/i.test(l))
+		.map((l) => l.replace(/ raddr \S+ rport \d+/i, " raddr 0.0.0.0 rport 0"))
+		.join("\r\n")
+}
+
 export class Line {
-	// onOpen when both channels are, onWord(sure, bytes) only after that, onGone(why) once, unless it is closed from here
-	constructor(servers, { onOpen, onWord, onGone, weather }) {
+	// how: see routes. onOpen when both channels are, onWord(sure, bytes) only after that, onGone(why) once, unless it is closed from here
+	constructor(how, { onOpen, onWord, onGone, weather }) {
 		Object.assign(this, { onOpen, onWord, onGone, weather })
 		this.open = false
 		this.over = false
 		this.early = [] // words that came while the other channel was still opening
 		this.ways = [] // and addresses that came before the description they belong to
 		this.found = [] // our own, after the description was sent
-		this.pc = new RTCPeerConnection({ iceServers: servers })
+		this.pc = new RTCPeerConnection(how)
+		this.hidden = how.iceTransportPolicy === "relay"
 		// both ends know of them beforehand, so none has to wait for the other to name them
 		this.sure = this.pc.createDataChannel("sure", { negotiated: true, id: 0 })
 		this.quick = this.pc.createDataChannel("quick", { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 })
@@ -43,7 +68,8 @@ export class Line {
 		const ready = this.#gathered(onLate)
 		await this.pc.setLocalDescription()
 		await ready
-		return this.pc.localDescription.sdp
+		const { sdp } = this.pc.localDescription
+		return this.hidden ? relayed(sdp) : sdp
 	}
 
 	async accept(description) {
@@ -88,7 +114,9 @@ export class Line {
 			const most = setTimeout(send, GATHER_MOST)
 			this.pc.onicecandidate = ({ candidate }) => {
 				if (!candidate) return sent ? late() : send()
-				if (sent) return this.found.push(candidate.toJSON())
+				const way = candidate.toJSON()
+				if (this.hidden && !(way.candidate = relayed(way.candidate))) return
+				if (sent) return this.found.push(way)
 				if (candidate.type === "host") return
 				clearTimeout(quiet)
 				quiet = setTimeout(send, GATHER_QUIET)

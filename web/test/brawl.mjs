@@ -3,6 +3,7 @@
 //   node web/test/brawl.mjs [--seconds=20] [--weather=60,20,5] [--slow=70] [--window] [--site=8871] [--tools=9331]
 //
 // --slow: the host's machine is a weak one, and needs so many ms for each picture.
+// --relayed: fail unless all goes over TURN and neither side is told the other's address, as it has to be on the site in public.
 // After the fight the host goes, and comes back. Pictures of both sides go to shots/. It needs the net, and a graphics card.
 import { browse, option, sleep } from "./browser.mjs";
 
@@ -10,13 +11,36 @@ const seconds = Number(option("seconds", 20));
 const weather = option("weather", "");
 const slow = Number(option("slow", 0));
 const window = process.argv.includes("--window");
+const relayed = process.argv.includes("--relayed");
+// keeps every connection the page makes, and every address it is given by the other side
+const WATCH = `{
+	const Real = RTCPeerConnection;
+	window.lines = []; window.given = [];
+	window.RTCPeerConnection = class extends Real {
+		constructor(...a) { super(...a); lines.push(this); }
+		setRemoteDescription(d) { given.push(...d.sdp.split(/\\r?\\n/).filter((l) => l.startsWith("a=candidate:"))); return super.setRemoteDescription(d); }
+		addIceCandidate(c) { if (c?.candidate) given.push(c.candidate); return super.addIceCandidate(c); }
+	};
+	window.paths = async () => {
+		const all = [];
+		for (const l of lines) if (l.connectionState === "connected") {
+			const s = await l.getStats();
+			for (const t of s.values()) if (t.type === "transport" && t.selectedCandidatePairId) {
+				const p = s.get(t.selectedCandidatePairId);
+				all.push([s.get(p.localCandidateId).candidateType, s.get(p.remoteCandidateId).candidateType, Math.round(p.currentRoundTripTime * 1000)]);
+			}
+		}
+		return all;
+	};
+}`;
 let bad = 0;
 const check = (good, text) => { if (!good) bad = 1; console.log(`${good ? "ok   " : "FAIL "} ${text}`); };
 
 const [a, b] = await Promise.all([browse({ size: [960, 540], window }), browse({ nth: 1, size: [960, 540], window })]);
 try {
 	const query = `?scene=brawl&care=2${weather ? `&weather=${weather}` : ""}`;
-	const host = await a.open(query, `{ // lose() is what a driver does that falls over
+	const host = await a.open(query, `${WATCH}
+	{ // lose() is what a driver does that falls over
 		const ask = GPUAdapter.prototype.requestDevice;
 		GPUAdapter.prototype.requestDevice = async function (...a) {
 			const d = await ask.apply(this, a);
@@ -34,7 +58,7 @@ try {
 	await host.until("location.hash.includes('room=')", 15000);
 	const room = await host.ask("location.hash");
 	console.log(`      the shader took ${((told.ready ?? 0) / 1000).toFixed(1)} s`);
-	const guest = await b.open(query + room);
+	const guest = await b.open(query + room, WATCH);
 	await guest.ready();
 	const from = Date.now();
 	await guest.until("window.prowess.probe('seat') > 0", 30000);
@@ -48,6 +72,13 @@ try {
 		await p.front();
 		await p.click(480, 270);
 		await p.until("document.pointerLockElement !== null").catch(() => check(false, "the mouse was not caught"));
+	}
+	for (const [i, p] of both.entries()) {
+		const [paths, given] = [await p.ask("paths()"), await p.ask("given")];
+		const open = given.filter((c) => !/ typ relay( |$)/.test(c) || (/ raddr (\S+)/.exec(c)?.[1] ?? "0.0.0.0") !== "0.0.0.0");
+		const text = `${["host", "guest"][i]}: connected ${paths.map(([mine, his, ms]) => `${mine} to ${his}, ${ms} ms there and back`).join("; ")}. He was told ${given.length} addresses, ${open.length} of them no relay's`;
+		if (relayed) check(paths.length > 0 && paths.flatMap((w) => w.slice(0, 2)).every((w) => w === "relay") && given.length > 0 && open.length === 0, text);
+		else console.log(`      ${text}`);
 	}
 	// both walk about and flip the mouse
 	const start = await Promise.all(both.map((p) => p.told()));
