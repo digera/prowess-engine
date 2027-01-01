@@ -32,7 +32,7 @@ test("without a key there is no TURN, and nobody is asked", () =>
 		for (const env of [{}, { TURN_KEY_ID: "x" }, { TURN_KEY_API_TOKEN: "x" }]) {
 			const r = await ask(env)
 			assert.equal(r.status, 200)
-			assert.deepEqual(await r.json(), { iceServers: [] })
+			assert.deepEqual(await r.json(), { iceServers: [], direct: true })
 		}
 		assert.equal(asked.length, 0)
 	}))
@@ -43,13 +43,28 @@ test("with one it hands on what Cloudflare gives, for some hours, and nobody kee
 		async (asked) => {
 			const r = await ask(KEYS)
 			assert.equal(r.headers.get("cache-control"), "no-store")
-			assert.deepEqual(await r.json(), { iceServers: TURN })
+			assert.deepEqual(await r.json(), { iceServers: TURN, direct: true })
 			assert.equal(asked[0].url, "https://rtc.live.cloudflare.com/v1/turn/keys/id-of-the-key/credentials/generate-ice-servers")
 			assert.equal(asked[0].method, "POST")
 			assert.equal(asked[0].headers.authorization, "Bearer very-secret")
 			assert.deepEqual(JSON.parse(asked[0].body), { ttl: 21600 })
 		},
 	))
+
+test("where all is to go over the relay, no answer allows anything else, whatever goes wrong", async () => {
+	const env = { ...KEYS, RELAY_ONLY: "yes" }
+	const none = { iceServers: [], direct: false }
+	await withTurn(
+		() => Response.json({ iceServers: TURN }),
+		async () => {
+			assert.deepEqual(await (await ask(env)).json(), { iceServers: TURN, direct: false })
+			assert.deepEqual(await (await ask({ RELAY_ONLY: "yes" })).json(), none)
+			assert.deepEqual(await (await ask(env, {})).json(), none)
+			assert.deepEqual(await (await ask({ ...env, LIMIT: { limit: async () => ({ success: false }) } })).json(), none)
+		},
+	)
+	await withTurn(() => new Response("", { status: 500 }), async () => assert.deepEqual(await (await ask(env)).json(), none))
+})
 
 test("only our own page may ask", () =>
 	withTurn(
@@ -79,7 +94,7 @@ test("what goes wrong with the key stays in the owner's log", async () => {
 			const r = await ask(KEYS)
 			const text = await r.text()
 			assert.equal(r.status, 200)
-			assert.deepEqual(JSON.parse(text), { iceServers: [] })
+			assert.deepEqual(JSON.parse(text), { iceServers: [], direct: true })
 			assert.ok(!JSON.stringify(asked.filter((a) => a.log)).includes("secret"))
 		})
 })

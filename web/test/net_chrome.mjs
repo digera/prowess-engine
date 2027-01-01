@@ -29,7 +29,10 @@ const csp = readFileSync(join(WEB, "_headers"), "utf8").match(/Content-Security-
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript" }
 const site = createServer((q, a) => {
 	const path = normalize(join(WEB, decodeURIComponent(new URL(q.url, PAGE).pathname)))
-	if (q.url === "/ice") return a.writeHead(200, { "content-type": "application/json" }).end('{"iceServers":[]}')
+	// ?ice=none and ?ice=dead: a site where all is to go over TURN, and there is none, or one that does not answer
+	const ice = new URL(q.headers.referer ?? PAGE).searchParams.get("ice")
+	const dead = [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "turn:127.0.0.1:9?transport=udp", username: "u", credential: "c" }]
+	if (q.url === "/ice") return a.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ iceServers: ice === "dead" ? dead : [], direct: !ice }))
 	if (!path.startsWith(normalize(WEB)) || !extname(path) || !existsSync(path)) return a.writeHead(404).end()
 	a.writeHead(200, { "content-type": types[extname(path)] ?? "application/octet-stream", "cache-control": "no-cache", "content-security-policy": csp })
 	createReadStream(path).pipe(a)
@@ -210,6 +213,25 @@ try {
 	})()`)
 	say(took[0] < 100 && took[1] >= 295 && took[2] > 45 && took[2] < 90, `?weather=300,100,30: a sure word takes ${took[0]} ms, an unsure one ${took[1]}, and ${took[2]} of 100 come`)
 	await c.close()
+
+	// where nobody is to see an address, none is told, not even to who knows the room, and nobody is met
+	const shut = async (ice) => {
+		const shy = await Page.open(`${PAGE}?ice=${ice}`)
+		const [, hidden, way] = (await shy.until("(l) => l.what === 'role'", 5000)).rest
+		const key = await Secret.of(hidden)
+		const listener = await spy(key.tag)
+		const friend = await Page.open(way)
+		const sorry = await friend.until("(l) => l.what === 'note' && /relay cannot be had|nobody answers|no way through/.test(l.rest[0])", 20000)
+		const came = await friend.came(1000)
+		const told = (await Promise.all([...new Set(listener.heard.map((t) => JSON.parse(t)[2].content))].map((t) => key.open(t)))).filter(Boolean)
+		const leaks = told.filter((m) => /candidate:|\.local/.test(JSON.stringify(m)))
+		say(!came && !leaks.length && (ice === "none" ? !told.length : told.length), `a relay that is ${ice}: nobody is met, and ${told.length} letters give ${leaks.length} addresses away. After ${sorry?.at} ms the guest hears: ${sorry?.rest[0]}`)
+		say(sorry && (ice === "dead" || (/relay cannot be had/.test(sorry.rest[0]) && (await shy.until("(l) => l.what === 'note' && /relay cannot be had/.test(l.rest[0])", 3000)))), "and is told why, and so is the host if there is no relay at all")
+		listener.close()
+		await shy.close()
+		await friend.close()
+	}
+	await Promise.all(["none", "dead"].map(shut))
 
 	if (process.argv.includes("--full")) {
 		const many = await Promise.all(Array.from({ length: 7 }, () => Page.open(link)))

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import { hex, holds, pair, sign, unhex } from "../net/curve.js"
+import { relayed, routes } from "../net/line.js"
 import { KIND, RELAYS, Relays } from "../net/relays.js"
 import { makeCode, readCode, Secret, SIGNS } from "../net/secret.js"
 
@@ -113,6 +114,29 @@ test("an event comes once, whoever brings it, and one bad relay does no harm", a
 	} finally {
 		globalThis.WebSocket = real
 	}
+})
+
+test("nobody is met directly unless the site says so", () => {
+	const stun = [{ urls: "stun:a" }]
+	const turn = { urls: ["stun:b", "turn:b?transport=udp", "turns:b"], username: "u", credential: "c" }
+	assert.deepEqual(routes({ iceServers: [], direct: true }, stun), { iceServers: stun })
+	assert.deepEqual(routes({ iceServers: [turn], direct: true }, stun), { iceServers: [turn] })
+	const hidden = { iceServers: [{ ...turn, urls: ["turn:b?transport=udp", "turns:b"] }], iceTransportPolicy: "relay" }
+	assert.deepEqual(routes({ iceServers: [{ urls: "stun:b" }, turn], direct: false }, stun), hidden)
+	assert.deepEqual(routes({ iceServers: [turn] }, stun), hidden)
+	for (const said of [null, undefined, "", [], {}, { iceServers: [] }, { iceServers: [], direct: false }, { direct: "true" }, { iceServers: [null, {}, { urls: "stun:b" }] }]) assert.equal(routes(said, stun), null, JSON.stringify(said))
+})
+
+test("and then no address leaves the page but the relay's", () => {
+	const host = "candidate:1 1 udp 2122260223 192.168.1.17 5000 typ host generation 0"
+	const seen = "candidate:2 1 udp 1686052607 203.0.113.9 5000 typ srflx raddr 192.168.1.17 rport 5000"
+	const relay = "candidate:3 1 udp 41885439 198.51.100.4 6000 typ relay raddr 203.0.113.9 rport 5000 generation 0"
+	const clean = relay.replace("203.0.113.9 rport 5000", "0.0.0.0 rport 0")
+	assert.equal(relayed(host), "")
+	assert.equal(relayed(seen), "")
+	assert.equal(relayed(relay), clean)
+	const sdp = ["v=0", "c=IN IP4 198.51.100.4", ...[host, seen, relay].map((c) => "a=" + c), "a=mid:0", ""].join("\r\n")
+	assert.equal(relayed(sdp), ["v=0", "c=IN IP4 198.51.100.4", "a=" + clean, "a=mid:0", ""].join("\r\n"))
 })
 
 test("the page may go to every relay, and to nothing that is none", () => {

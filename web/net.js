@@ -1,6 +1,7 @@
 // How machines find each other. Whoever opens the page makes a room and is its host; the room is in the address, and whoever opens that
 // address is a guest. There is no server of ours: the few words it takes until two browsers are connected go over public Nostr relays,
-// encrypted with the room's code (net/relays.js, net/secret.js), and from then on they talk to each other alone (net/line.js).
+// encrypted with the room's code (net/relays.js, net/secret.js), and from then on they talk to each other alone (net/line.js),
+// or over a TURN server, which hides the one's address from the other: the site says which (worker/index.js).
 //
 //     guest                         relays                         host
 //       | offer, every few seconds ->  | ->                          |   he only listens
@@ -10,7 +11,7 @@
 //
 // Of the game this knows nothing. It hands on bytes: src/engine/world/wire.odin says what for.
 
-import { Line } from "./net/line.js"
+import { Line, routes } from "./net/line.js"
 import { Relays } from "./net/relays.js"
 import { CODE, makeCode, readCode, Secret } from "./net/secret.js"
 import { hex } from "./net/curve.js"
@@ -22,6 +23,8 @@ export const GUEST = 2
 const GUESTS = 7 // SEATS - 1 in src/game/brawl_state.odin
 const STUN = [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }]
 const ICE_FRESH = 3600e3 // ms: what /ice gave is good for some hours, so it is asked for again long before
+const ICE_AGAIN = 15e3 // ms, if it gave nothing that may be used. worker/index.js counts how often one address asks
+const ICE_WAIT = 5000 // ms
 const HOPE = 12000 // ms until a guest is told what may be wrong
 const ASKS = [3000, 3000, 3000, 4000, 6000, 9000, 14000, 20000, 30000] // ms from one offer to the next; the last one from then on
 const ASKS_FULL = 20000 // ms, once he has heard that there is no room for him
@@ -30,6 +33,7 @@ const OFFER_FRESH = 45e3 // ms: its addresses are not true for ever, a router fo
 const JOIN = 12000 // ms from the answer until both channels are open, else it was nothing
 const AGAIN = 2000 // ms: an offer that comes again within that is on its way through another relay, and not a question
 const TRYING = 12 // guests at once who have been answered and are not there yet
+const BARRED = "here all goes over a relay, so that nobody sees your address, and the relay cannot be had now. It is tried again"
 const MINE = "prowess.host" // in localStorage: the rooms that were made in this browser, the last one first
 const MINE_MOST = 8
 
@@ -74,7 +78,7 @@ export class Net {
 		this.onRole(this.role, this.room, this.link)
 		this.#note(this.role === HOST ? "opening the room" : "looking for the host")
 
-		this.#servers() // sets out now, and is there when it is needed
+		this.#routes() // sets out now, and is there when it is needed
 		this.secret = await Secret.of(this.room)
 		if (!this.on) return
 		this.relays = new Relays({ tag: this.secret.tag, onWord: (text, late) => this.#hear(text, late) })
@@ -154,15 +158,19 @@ export class Net {
 		})
 	}
 
-	// STUN tells a browser its own address, and is enough for most. TURN carries everything, where nothing else gets through; there is one
-	// if whoever runs the site has set it up: worker/index.js.
-	#servers() {
-		if (!this.ice || Date.now() - this.iceAt > ICE_FRESH) {
+	// How to get through to the others, or null if there is no way that may be used: see routes in net/line.js. STUN tells a browser its own
+	// address, and is enough for most. TURN carries everything.
+	#routes() {
+		if (!this.ice || Date.now() - this.iceAt > (this.barred ? ICE_AGAIN : ICE_FRESH)) {
 			this.iceAt = Date.now()
-			this.ice = fetch("/ice", { signal: AbortSignal.timeout(2000) })
+			this.ice = fetch("/ice", { signal: AbortSignal.timeout(ICE_WAIT) })
 				.then((r) => (r.ok ? r.json() : null))
-				.then((j) => (Array.isArray(j?.iceServers) && j.iceServers.length ? j.iceServers : STUN))
-				.catch(() => STUN)
+				.catch(() => null)
+				.then((said) => {
+					const how = routes(said, STUN)
+					this.barred = !how
+					return how
+				})
 		}
 		return this.ice
 	}
@@ -188,8 +196,8 @@ export class Net {
 	async #called(m) {
 		if (typeof m.sdp !== "string" || typeof m.offer !== "string") return
 		// first, so that nothing is waited for between looking whether he is known and writing him down: the same offer comes from five relays
-		const servers = await this.#servers()
-		if (!this.on) return
+		const how = await this.#routes()
+		if (!this.on || !how) return
 		let c = this.calls.get(m.from)
 		if (c?.offer === m.offer) {
 			// he has not heard the answer
@@ -201,7 +209,7 @@ export class Net {
 		if (this.calls.size - this.lines.size >= TRYING) return
 		c = { from: m.from, offer: m.offer, peer: 0, answer: "", said: 0 }
 		this.calls.set(m.from, c)
-		c.line = new Line(servers, {
+		c.line = new Line(how, {
 			weather: this.weather,
 			onOpen: () => this.#came(c),
 			onWord: (sure, bytes) => this.onWord(c.peer, sure, bytes),
@@ -254,7 +262,9 @@ export class Net {
 	}
 
 	#hostNote() {
+		if (this.barred) this.#routes() // now and then, until there is one
 		if (this.lines.size) this.#note("")
+		else if (this.barred) this.#note(BARRED)
 		else if (this.relays.count) this.#note("waiting for friends: send them the link")
 		else if (Date.now() - this.begun > HOPE) this.#note("no relay can be reached, so nobody finds this room. Is the net there?")
 	}
@@ -288,10 +298,10 @@ export class Net {
 	async #offer() {
 		this.#drop()
 		this.made = Date.now()
-		const servers = await this.#servers()
-		if (!this.on || this.line) return
+		const how = await this.#routes()
+		if (!this.on || this.line || !how) return
 		const offer = (this.offer = hex(crypto.getRandomValues(new Uint8Array(8))))
-		const line = (this.line = new Line(servers, {
+		const line = (this.line = new Line(how, {
 			weather: this.weather,
 			onOpen: () => this.#there(),
 			onWord: (sure, bytes) => this.onWord(1, sure, bytes),
@@ -371,6 +381,7 @@ export class Net {
 	}
 
 	#why() {
+		if (this.barred) return BARRED
 		if (this.heard) return "the host answers, but there is no way through to him: a strict router or firewall is between. Another net may help"
 		if (!this.relays.count) return "no relay can be reached. Is the net there, or does something here block it?"
 		if (/created_at|future|too old|timestamp/i.test(this.relays.refused)) return "the relays do not take what this machine says: is its clock right?"

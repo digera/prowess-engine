@@ -1,7 +1,10 @@
 // The site is files; this answers the one question that files cannot: GET /ice, where is a TURN server, and what is today's password for it?
 //
-// Without TURN the game works for most people, but some sit behind routers that let nothing through directly. Whoever puts
-// the site up and wants those as well makes a TURN key in Cloudflare's dashboard (Realtime, TURN) and gives this worker both halves of it:
+// With RELAY_ONLY = "yes" in wrangler.toml, and so it is there, the pages meet over TURN and in no other way: then no player learns
+// another's address, and without a key nobody meets anybody. Without that line they talk straight to each other, and see each other's
+// addresses. TURN is then only for those behind routers that let nothing through directly.
+//
+// Whoever puts the site up makes a TURN key in Cloudflare's dashboard (Realtime, TURN Server) and gives this worker both halves of it:
 //
 //     npx wrangler secret put TURN_KEY_ID
 //     npx wrangler secret put TURN_KEY_API_TOKEN
@@ -9,7 +12,7 @@
 // They are kept by Cloudflare and are nowhere in this repository. For `wrangler dev` they go into .dev.vars, which git does not see.
 
 const LIFE = 6 * 3600 // s: longer than anybody plays, and too short to be worth passing on
-const PATIENCE = 1500 // ms: the page waits for no more than 2 s, and goes on without
+const PATIENCE = 4000 // ms: the page waits for no more than 5 s
 
 const answer = (body, status = 200) =>
 	new Response(JSON.stringify(body), {
@@ -33,10 +36,12 @@ export default {
 		const url = new URL(request.url)
 		if (url.pathname !== "/ice") return new Response("not here", { status: 404 })
 		if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET" } })
-		if (!ours(request, url)) return answer({ iceServers: [] }, 403)
-		if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return answer({ iceServers: [] })
+		// direct: may the players' machines talk straight to each other? The page takes only a plain yes for one
+		const servers = (iceServers, status) => answer({ iceServers, direct: env.RELAY_ONLY !== "yes" }, status)
+		if (!ours(request, url)) return servers([], 403)
+		if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return servers([])
 		try {
-			if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return answer({ iceServers: [] }, 429)
+			if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return servers([], 429)
 			const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`, {
 				method: "POST",
 				headers: { authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, "content-type": "application/json" },
@@ -45,13 +50,13 @@ export default {
 			})
 			if (!r.ok) {
 				console.error("TURN says", r.status) // for the owner's log. The page only hears that there is none
-				return answer({ iceServers: [] })
+				return servers([])
 			}
 			const { iceServers } = await r.json()
-			return answer({ iceServers: Array.isArray(iceServers) ? iceServers : [] })
+			return servers(Array.isArray(iceServers) ? iceServers : [])
 		} catch (e) {
 			console.error("TURN does not answer:", e?.name)
-			return answer({ iceServers: [] })
+			return servers([])
 		}
 	},
 }
