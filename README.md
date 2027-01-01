@@ -57,6 +57,8 @@ than water, silver is not, and the ship stays upright because there is iron in h
 Kids on a small island knock each other into the sea. The cudgel hangs from the hand by a spring, and the mouse moves the hand: flip it, and the
 buoy swings. Only past the middle of the picture does the mouse turn the view.
 
+**[Play it now](https://prowess-brawl.philocypher.workers.dev/)**, with nothing to install. Or build the site, and serve it from your own machine:
+
 ```bash
 ./build.sh web                        # .\build.ps1 web on Windows. The whole site is bin/web, about 1.4 MB
 node web/serve.mjs 8000               # http://127.0.0.1:8000
@@ -93,7 +95,7 @@ hulls and triangles. So balls and capsules are exact, and the rest is made as ne
 $ bin/prowess agree
 ok    agree bowl   bowl          3150 mm across: body within 1.81 mm, 0.87 on average; picture within 0.0002 mm
 ok    agree bowl   ball           296 mm across: body within 0.00 mm, 0.00 on average; picture within 0.0000 mm
-ok    agree ocean  ship          3874 mm across: body within 32.25 mm, 4.49 on average; picture within 0.0002 mm
+ok    agree ocean  ship          3874 mm across: body within 33.84 mm, 4.94 on average; picture within 0.0002 mm
 ok    agree ocean  water      what is seen stands within 0.001 mm of what carries
 ```
 

@@ -101,7 +101,11 @@ fn lit(o: vec3f, v: vec3f, most: f32) -> f32 {
     top--;
     let n = nodes[stack[top]];
     let wide = 0.35; // as far as a half shadow reaches from what throws it
-    let s = box_in(o, inv, n.lo - wide, n.hi + wide);
+    var s = box_in(o, inv, n.lo - wide, n.hi + wide);
+    if (s.x > s.y || s.y < 0.0 || s.x > most) { continue; }
+    // a half shadow is the narrower the nearer to what throws it: so close by, a smaller box will do
+    let near = min(wide, f.wide * s.y);
+    s = box_in(o, inv, n.lo - near, n.hi + near);
     if (s.x > s.y || s.y < 0.0 || s.x > most) { continue; }
     if (n.count == 0u) {
       stack[top] = n.first;
@@ -124,7 +128,11 @@ fn lit(o: vec3f, v: vec3f, most: f32) -> f32 {
       let k = 1.0 / t.size;
       let oo = turn(t.turn, (o - t.at) * k);
       let vv = turn(t.turn, v);
-      let b = box_in(oo, safe_inv(vv), t.lo - wide * k, t.hi + wide * k);
+      let vi = safe_inv(vv);
+      var b = box_in(oo, vi, t.lo - wide * k, t.hi + wide * k);
+      if (b.x > b.y || b.y < 0.0) { continue; }
+      let close = min(wide * k, f.wide * b.y);
+      b = box_in(oo, vi, t.lo - close, t.hi + close);
       var s1 = max(b.x, 0.004 * k);
       var least = 1.0;
       for (var m = 0; m < 48 && s1 < b.y; m++) {

@@ -29,6 +29,7 @@ Piece :: struct {
 HULL_POINTS :: 40 // Box3D holds a hull to 128 edges, and 40 points with triangles between them have 114
 SNUG :: f32(0.0005) // how near a mesh has to be, for its size: half a millimetre for a thing one metre across
 MESH_MOST :: 192 // but never with more cells than this along its longest side
+HULL_MOST :: 48 // and this if only a hull is made of it: that keeps no more than HULL_POINTS of its corners
 
 @(private)
 Place :: struct {
@@ -144,7 +145,7 @@ split :: proc(s: Shape, at: Place, moves: bool, out: ^[dynamic]Piece) -> (why: s
 	case .Common:
 		if !moves do break
 		for k in n.kid[:n.kids] do if !convex(k) do return "it moves, and is what several shapes have in common, not all of them convex. Box3D cannot throw that about: join convex shapes instead"
-		m := mesh(s, SNUG * 4, out.allocator)
+		m := mesh(s, SNUG * 4, out.allocator, HULL_MOST)
 		delete(m.tris, out.allocator)
 		for &p in m.points {
 			if at.r != 0 do p += normal(s, p) * at.r
@@ -184,11 +185,11 @@ convex :: proc(s: Shape) -> bool {
 
 // A mesh of any shape. Each cell the surface runs through has one corner, and that is walked onto the surface; so what is left is only how
 // far a flat triangle stands off a round wall, a quarter as much with cells half the size.
-mesh :: proc(s: Shape, snug: f32, allocator := context.allocator) -> (best: Piece) {
+mesh :: proc(s: Shape, snug: f32, allocator := context.allocator, finest := MESH_MOST) -> (best: Piece) {
 	b := bounds(s)
 	size := b.hi - b.lo
 	most := max(size.x, size.y, size.z)
-	for cells := 24; cells <= MESH_MOST; cells *= 2 {
+	for cells := 24; cells <= finest; cells *= 2 {
 		delete(best.points, allocator)
 		delete(best.tris, allocator)
 		best = net(s, b, most / f32(cells), allocator)
