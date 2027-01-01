@@ -81,6 +81,7 @@ with him by themselves.
 To put it up at Cloudflare: build the site, then `npx wrangler deploy`. The relay is a TURN server, and wants a key that you make there and hand to
 the worker as a secret; how, is at the top of [worker/index.js](worker/index.js). Without one nobody can join, unless you take `RELAY_ONLY` out of
 [wrangler.toml](wrangler.toml): then players connect directly, and see each other's addresses. No key is in this repository.
+Cloudflare sets no limit to what its relay may cost, so the worker does: past 500 GB in 31 days it lets nobody new on to it.
 
 ## One shape, four answers
 

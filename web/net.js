@@ -22,7 +22,7 @@ export const GUEST = 2
 
 const GUESTS = 7 // SEATS - 1 in src/game/brawl_state.odin
 const STUN = [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }]
-const ICE_FRESH = 3600e3 // ms: what /ice gave is good for some hours, so it is asked for again long before
+const ICE_FRESH = 1800e3 // ms: what /ice gave is good for 3 hours, and a connection ends with it. So nobody begins with an old one
 const ICE_AGAIN = 15e3 // ms, if it gave nothing that may be used. worker/index.js counts how often one address asks
 const ICE_WAIT = 5000 // ms
 const HOPE = 12000 // ms until a guest is told what may be wrong
