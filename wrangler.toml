@@ -6,6 +6,9 @@
 name = "prowess-brawl"
 main = "worker/index.js"
 compatibility_date = "2026-12-01"
+# Else every version there ever was stays open at an address of its own, with the secrets and without what was made safer since: TURN_MOST_GB
+# would bound only the newest. To try one before it is public, turn it on for that long, and then deploy with it off again.
+preview_urls = false
 
 # No player learns another's address: all goes over Cloudflare's TURN, and nobody meets anybody without a key for it. worker/index.js
 [vars]
